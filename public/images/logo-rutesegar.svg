@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="72" viewBox="0 0 220 72" fill="none">
+  <g transform="translate(97, 2)" stroke="#E5A93B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 22V6" />
+    <path d="M12 8C9 8 7.5 6 8 4c2 0 4 1.5 4 4Z" />
+    <path d="M12 8c3 0 4.5-2 4-4-2 0-4 1.5-4 4Z" />
+    <path d="M12 13c-3 0-4.5-2-4-4 2 0 4 1.5 4 4Z" />
+    <path d="M12 13c3 0 4.5-2 4-4-2 0-4 1.5-4 4Z" />
+  </g>
+  <text x="110" y="57" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, Segoe UI, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1">
+    <tspan fill="#222222">Rute</tspan><tspan fill="#E5A93B">Segar</tspan>
+  </text>
+</svg>
