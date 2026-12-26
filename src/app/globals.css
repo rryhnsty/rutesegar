@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #fbf6ee;
+  --card-wheat: #f7e8d0;
+  --accent-brioche: #d98e32;
+  --accent-crust: #9c5221;
+  --text-espresso: #2e1e14;
+}
+
+body {
+  background-color: var(--bg-cream);
+  color: var(--text-espresso);
+  font-family: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
