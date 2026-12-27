@@ -15,3 +15,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Ukuran tombol Modul 3
+
+- Gunakan kelas dasar .button di src/app/globals.css untuk semua tombol aksi utama dan sekunder di beranda, header, dan modal. Ukuran standar 136 × 44 piksel. Pada layar sempit, dua tombol header mengecil dengan lebar yang sama jika diperlukan.
+- Samakan lebar tombol pada grup yang setara, seperti Edit dan Hapus atau dua tab Stok Harian. Pakai token tinggi aksi yang sama untuk tombol ringkas dan tombol ikon. Simpan ukuran di CSS bersama agar tidak berbeda antarhalaman.
+
+## Gaya teks
+
+Utamakan koma, titik, atau kalimat terpisah pada teks antarmuka dan dokumentasi. Gunakan em dash seperlunya jika membantu pembaca.

@@ -8,6 +8,8 @@
   --text-espresso: #28241f;
   --muted: #817a72;
   --line: #ece5dc;
+  --action-button-height: 44px;
+  --action-button-width: 136px;
 }
 
 * {
@@ -62,20 +64,7 @@ button {
   color: #aaa39a;
   cursor: default;
 }
-.nav-action {
-  border: 1px solid #e8a62e;
-  border-radius: 7px;
-  padding: 9px 13px;
-  background: #e8a62e;
-  color: #302316;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.nav-action-light {
-  border-color: #e9e1d7;
-  background: white;
-}
+
 .dashboard-shell {
   max-width: 1360px;
   margin: 0 auto;
@@ -130,15 +119,18 @@ button {
 }
 .button {
   display: inline-flex;
-  min-height: 39px;
+  inline-size: var(--action-button-width);
+  max-inline-size: 100%;
+  min-block-size: var(--action-button-height);
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 5px;
-  padding: 0 15px;
+  padding-inline: 12px;
   font-size: 11px;
   font-weight: 700;
+  text-align: center;
   text-decoration: none;
 }
 .button-primary {
@@ -277,7 +269,7 @@ button {
 .search-field {
   display: flex;
   min-width: 260px;
-  height: 39px;
+  min-block-size: var(--action-button-height);
   align-items: center;
   gap: 8px;
   border: 1px solid var(--line);
@@ -294,7 +286,7 @@ button {
 }
 .filter-field {
   display: flex;
-  height: 39px;
+  min-block-size: var(--action-button-height);
   align-items: center;
   gap: 8px;
   border: 1px solid var(--line);
@@ -389,6 +381,10 @@ button {
   gap: 8px;
 }
 .row-actions button {
+  display: inline-grid;
+  inline-size: 52px;
+  min-block-size: var(--action-button-height);
+  place-items: center;
   border: 0;
   background: transparent;
   color: #8b6328;
@@ -415,6 +411,7 @@ button {
   font-size: 11px;
 }
 .inline-error button {
+  min-block-size: var(--action-button-height);
   border: 0;
   background: transparent;
   color: inherit;
@@ -442,6 +439,7 @@ button {
 }
 .dialog h2 {
   margin: 6px 0;
+  padding-inline-end: var(--action-button-height);
   font-size: 23px;
 }
 .dialog-intro {
@@ -451,8 +449,12 @@ button {
 }
 .dialog-close {
   position: absolute;
-  top: 13px;
-  right: 15px;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  display: grid;
+  inline-size: var(--action-button-height);
+  block-size: var(--action-button-height);
+  place-items: center;
   border: 0;
   background: none;
   color: #827a71;
@@ -498,6 +500,7 @@ button {
   margin-top: -8px;
 }
 .text-action {
+  min-block-size: var(--action-button-height);
   border: 0;
   background: transparent;
   color: #a66c17;
@@ -506,7 +509,6 @@ button {
 }
 .dialog-submit {
   justify-self: end;
-  min-width: 135px;
   margin-top: 4px;
 }
 .form-notice {
@@ -524,10 +526,13 @@ button {
   margin-bottom: 13px;
 }
 .dialog-tabs button {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: var(--action-button-height);
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  padding: 10px 12px;
+  padding-inline: 12px;
   color: #81786d;
   font-size: 10px;
 }
@@ -616,9 +621,7 @@ button {
   .nav-link {
     font-size: 10px;
   }
-  .nav-action {
-    padding: 8px 10px;
-  }
+
   .dashboard-shell {
     padding: 15px 14px 44px;
   }
@@ -787,5 +790,19 @@ button {
   }
   .header-actions {
     gap: 5px;
+  }
+}
+
+@media (max-width: 480px) {
+  .site-masthead {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding-block: 10px;
+  }
+
+  .header-actions {
+    display: grid;
+    inline-size: min(100%, calc(2 * var(--action-button-width) + 5px));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

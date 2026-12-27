@@ -19,7 +19,7 @@ export function SiteHeader() {
         </a>
         <div className="header-actions">
           <button
-            className="nav-action"
+            className="button button-primary"
             type="button"
             onClick={() =>
               window.dispatchEvent(new Event("rutesegar:new-product"))
@@ -28,7 +28,7 @@ export function SiteHeader() {
             + Produk Baru
           </button>
           <button
-            className="nav-action nav-action-light"
+            className="button button-light"
             type="button"
             onClick={() =>
               window.dispatchEvent(new Event("rutesegar:new-stock"))

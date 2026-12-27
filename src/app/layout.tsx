@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "RuteSegar — Pemantau Stok & Kedaluwarsa Bakery",
+  title: "RuteSegar | Pemantau Stok & Kedaluwarsa Bakery",
   description:
     "Fondasi aplikasi web RuteSegar untuk memantau stok produk roti dan status risiko kedaluwarsa.",
 };
