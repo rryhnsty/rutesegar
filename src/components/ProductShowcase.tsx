@@ -3,7 +3,7 @@ import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
-  formatRemainingHours,
+  formatHomeRemainingTime,
   formatRupiah,
   getProductImage,
 } from "@/lib/format";
@@ -21,6 +21,7 @@ interface ProductShowcaseProps {
   batches: BatchWithProduct[];
   loading: boolean;
   error: string | null;
+  referenceTime: number;
   onDeleteProduct?: (product: ProductRecord) => void;
 }
 
@@ -29,6 +30,7 @@ export function ProductShowcase({
   batches,
   loading,
   error,
+  referenceTime,
   onDeleteProduct,
 }: ProductShowcaseProps) {
   const earliestBatch = new Map<string, BatchWithProduct>();
@@ -118,7 +120,7 @@ export function ProductShowcase({
                     {batch ? (
                       <p className="text-xs text-ink-muted">
                         Sisa waktu terdekat{" "}
-                        {formatRemainingHours(batch.sisa_jam)}
+                        {formatHomeRemainingTime(batch.expiry_at, referenceTime)}
                       </p>
                     ) : (
                       <p className="text-xs text-ink-muted">

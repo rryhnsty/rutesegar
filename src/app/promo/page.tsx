@@ -235,14 +235,14 @@ export default function PromoPage() {
             </div>
           </Card>
         ) : (
-          <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <section className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
             {items.map((item) => (
               <Card
                 key={item.id}
                 variant="surface"
                 className="!p-0 overflow-hidden"
               >
-                <div className="relative aspect-[16/9] bg-wheat/50 overflow-hidden">
+                <div className="relative aspect-[1.18] bg-wheat/50 overflow-hidden">
                   <Image
                     src={getProductImage(
                       item.product.sku_name,
@@ -252,63 +252,64 @@ export default function PromoPage() {
                     alt={item.title}
                     fill
                     unoptimized
-                    sizes="(max-width: 768px) 100vw, 50vw"
+                    sizes="(max-width: 767px) 50vw, 25vw"
                     className="object-cover"
                   />
-                  <div className="absolute top-3 left-3 flex flex-wrap gap-2">
+                  <div className="absolute inset-x-2 top-2 flex flex-wrap gap-1.5 sm:inset-x-3 sm:top-3 sm:gap-2">
                     <Badge variant="safe">Sedang Tayang</Badge>
                     <Badge variant="accent">
                       {item.is_bundle ? "Paket Hemat" : "Diskon Satuan"}
                     </Badge>
-                  </div>
-                  <div className="absolute top-3 right-3">
-                    <Badge variant="warning">Hemat {item.discount_percent}%</Badge>
+                    <Badge variant="warning">
+                      Hemat {item.discount_percent}%
+                    </Badge>
                   </div>
                 </div>
 
-                <div className="p-4 md:p-5 flex-1 flex flex-col gap-4">
+                <div className="min-w-0 p-3 sm:p-4 md:p-5 flex-1 flex flex-col gap-3 sm:gap-4">
                   <div className="space-y-1">
-                    <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+                    <p className="break-words text-xs font-medium uppercase tracking-wide text-ink-muted">
                       {item.bundle_items
                         .map((b) => b.product.sku_name)
                         .join(" + ")}
                     </p>
-                    <h2 className="text-lg font-semibold text-ink">
+                    <h2 className="break-words text-base sm:text-lg font-semibold text-ink">
                       {item.title}
                     </h2>
-                    <div className="flex items-baseline gap-2.5 pt-1">
-                      <span className="text-2xl font-bold text-safe tabular-nums">
+                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pt-1">
+                      <span className="break-all text-xl sm:text-2xl font-bold text-safe tabular-nums">
                         {formatRupiah(item.sale_price)}
                       </span>
-                      <span className="text-sm text-ink-muted line-through tabular-nums">
+                      <span className="break-all text-xs sm:text-sm text-ink-muted line-through tabular-nums">
                         {formatRupiah(item.normal_price_total)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-wheat/55 p-3 text-xs">
-                    <div>
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-wheat/55 p-2.5 sm:gap-2.5 sm:p-3 text-xs">
+                    <div className="min-w-0">
                       <span className="text-ink-muted">Sisa jumlah</span>
-                      <p className="mt-0.5 font-semibold text-ink tabular-nums">
+                      <p className="mt-0.5 break-words font-semibold text-ink tabular-nums">
                         {item.qty_available} {item.is_bundle ? "paket" : "pcs"}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-ink-muted">Batas aktif</span>
-                      <p className="mt-0.5 font-semibold text-ink">
+                      <p className="mt-0.5 break-words font-semibold text-ink">
                         {formatDateTime(item.active_until)} WIB
                       </p>
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-border-warm bg-cream p-3 text-xs text-ink leading-relaxed">
+                  <div className="break-words [overflow-wrap:anywhere] rounded-xl border border-border-warm bg-cream p-3 text-xs text-ink leading-relaxed">
                     {item.promo_copy}
                   </div>
 
-                  <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
+                  <div className="mt-auto grid grid-cols-1 gap-2 pt-1 lg:grid-cols-2">
                     <Button
                       variant="primary"
                       fullWidth
+                      className="whitespace-normal px-2 text-xs sm:text-sm"
                       onClick={() => void handleCopyWhatsApp(item)}
                     >
                       {copiedId === item.id ? "Tersalin" : "Salin pesan WA"}
@@ -316,6 +317,7 @@ export default function PromoPage() {
                     <Button
                       variant="danger"
                       fullWidth
+                      className="whitespace-normal px-2 text-xs sm:text-sm"
                       disabled={busyId === item.id}
                       onClick={() => setTargetUnpublish(item)}
                     >

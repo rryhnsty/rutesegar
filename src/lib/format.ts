@@ -30,6 +30,18 @@ export function formatRemainingHours(sisaJam: number): string {
   return `${sisaJam.toFixed(1)} jam`;
 }
 
+export function formatHomeRemainingTime(
+  expiryAt: string,
+  referenceTime: number,
+): string {
+  const expiryTime = Date.parse(expiryAt);
+  if (!Number.isFinite(expiryTime)) return "-";
+  const remainingMs = expiryTime - referenceTime;
+  if (remainingMs <= 0) return "-";
+  const remainingHours = Math.floor(remainingMs / 3_600_000);
+  return remainingHours < 1 ? "Kurang dari 1 jam" : `${remainingHours} jam`;
+}
+
 export function recommendedWindow(sisaJam: number): string {
   if (sisaJam <= 10) return "Tayang sekarang s.d. 20.00 WIB";
   if (sisaJam <= 18) return "16.00 s.d. 21.00 WIB";

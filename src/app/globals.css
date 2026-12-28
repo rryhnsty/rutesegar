@@ -79,3 +79,19 @@ body {
     center 54%;
   background-size: cover;
 }
+
+.approval-actions {
+  display: grid;
+  inline-size: 332px;
+  max-inline-size: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.approval-actions > * {
+  block-size: auto;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  text-align: center;
+  white-space: normal;
+}
