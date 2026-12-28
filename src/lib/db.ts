@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { calcRemainingHours, evaluateBatchRisk, getRiskStatus } from "./formulas.ts";
-import { formatRupiah, recommendedWindow, roundToHundred } from "./format.ts";
+import { formatRupiah, getProductImage, recommendedWindow, roundToHundred } from "./format.ts";
 import { getAiStatus } from "./ai.ts";
 import { getProductImageMap, normalizeSkuKey } from "./storage.ts";
 import type {
@@ -416,6 +416,7 @@ export interface PublicCatalogItem {
   sku_name: string;
   is_bundle: boolean;
   item_names: string[];
+  item_images: Array<{ src: string; alt: string }>;
   normal_price: number;
   sale_price: number;
   discount_percent: number;
@@ -440,6 +441,26 @@ export async function getPublicCatalogItems(
     sku_name: sale.product.sku_name,
     is_bundle: sale.is_bundle,
     item_names: sale.bundle_items.map((it) => it.product.sku_name),
+    item_images:
+      sale.is_bundle && sale.bundle_items.length > 0
+        ? sale.bundle_items.map((it) => ({
+            src: getProductImage(
+              it.product.sku_name,
+              it.product.category,
+              it.product.image_url,
+            ),
+            alt: it.product.sku_name,
+          }))
+        : [
+            {
+              src: getProductImage(
+                sale.product.sku_name,
+                sale.product.category,
+                sale.product.image_url,
+              ),
+              alt: sale.product.sku_name,
+            },
+          ],
     normal_price: sale.normal_price_total,
     sale_price: sale.sale_price,
     discount_percent: sale.discount_percent,
