@@ -22,12 +22,89 @@ export function formatDateTime(iso: string | null | undefined): string {
   }).format(d);
 }
 
+export function formatValidUntilWib(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  const datePart = new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(d);
+  const timePart = new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Jakarta",
+  }).format(d);
+  return `${datePart}, ${timePart} WIB`;
+}
+
 export function formatRemainingHours(sisaJam: number): string {
   if (sisaJam <= 0) {
     const lewat = Math.abs(sisaJam);
     return lewat === 0 ? "0 jam" : `-${lewat.toFixed(1)} jam`;
   }
   return `${sisaJam.toFixed(1)} jam`;
+}
+
+export function formatExpiryCountdown(
+  iso: string,
+  nowMs: number | null,
+): { days: number; clock: string; expiredLabel: string; urgent: boolean; expired: boolean } {
+  if (nowMs === null) {
+    return { days: 0, clock: "--:--:--", expiredLabel: "", urgent: false, expired: false };
+  }
+  const targetMs = Date.parse(iso);
+  if (Number.isNaN(targetMs)) {
+    return { days: 0, clock: "--:--:--", expiredLabel: "", urgent: false, expired: false };
+  }
+  const diffMs = targetMs - nowMs;
+  if (diffMs <= 0) {
+    const overSec = Math.floor(Math.abs(diffMs) / 1000);
+    const overDays = Math.floor(overSec / 86400);
+    const overHours = Math.floor((overSec % 86400) / 3600);
+    const overMins = Math.floor((overSec % 3600) / 60);
+    const expiredLabel =
+      overDays > 0
+        ? overHours > 0
+          ? `Lewat ${overDays} hari ${overHours} jam`
+          : `Lewat ${overDays} hari`
+        : overHours > 0
+          ? `Lewat ${overHours} jam`
+          : overMins > 0
+            ? `Lewat ${overMins} mnt`
+            : "Lewat < 1 mnt";
+    return { days: 0, clock: "00:00:00", expiredLabel, urgent: true, expired: true };
+  }
+  const totalSec = Math.floor(diffMs / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    days,
+    clock: `${pad(hours)}:${pad(mins)}:${pad(secs)}`,
+    expiredLabel: "",
+    urgent: totalSec < 3600,
+    expired: false,
+  };
+}
+
+export function formatCountdown(
+  iso: string,
+  nowMs: number | null,
+): { text: string; urgent: boolean; expired: boolean } {
+  const detail = formatExpiryCountdown(iso, nowMs);
+  if (detail.expired) {
+    return { text: "00:00:00", urgent: true, expired: true };
+  }
+  return {
+    text: detail.days > 0 ? `${detail.days} hari ${detail.clock}` : detail.clock,
+    urgent: detail.urgent,
+    expired: false,
+  };
 }
 
 export function formatHomeRemainingTime(
