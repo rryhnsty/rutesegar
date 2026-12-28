@@ -140,6 +140,8 @@ function buildPrompt(input: PromoCopyInput, windowLabel: string): string {
     `- promo_copy: pesan WhatsApp siap salin (maksimal 280 karakter, mencantumkan nama toko, harga promo, harga normal, diskon, stok, dan jam tayang)`,
     `- recommended_window: jadwal tayang singkat (gunakan "${windowLabel}")`,
     `- reason: alasan singkat yang mudah dipahami pemilik toko mengapa promo ini disarankan (1 kalimat)`,
+    '- jangan ada em dash',
+    '- tambahkan emot yang menarik'
   ].join("\n");
 }
 

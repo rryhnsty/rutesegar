@@ -638,7 +638,7 @@ export function BatchStockTable() {
                     <th className="px-4 py-3 text-right">HPP</th>
                     <th className="px-4 py-3 text-right">Harga jual</th>
                     <th className="px-4 py-3 text-right">Stok</th>
-                    <th className="px-4 py-3 text-right">Sisa jam</th>
+                    <th className="px-4 py-3 text-center">Sisa jam</th>
                     <th className="px-4 py-3 text-center">Status</th>
                     <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
@@ -685,7 +685,7 @@ export function BatchStockTable() {
                       <td className="px-4 py-3 text-right tabular-nums font-semibold text-ink">
                         {batch.qty_remaining} pcs
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-ink">
+                      <td className="px-4 py-3 text-center tabular-nums text-ink">
                         {formatHomeRemainingTime(batch.expiry_at, referenceTime)}
                       </td>
                       <td className="px-4 py-3 text-center">
@@ -705,8 +705,8 @@ export function BatchStockTable() {
                             Edit
                           </Button>
                           <Button
-                            variant="outline"
-                            className="w-20 text-danger hover:bg-[#FBE3E3] hover:border-danger/30"
+                            variant="danger"
+                            className="w-20"
                             onClick={() =>
                               setPendingConfirm({
                                 kind: "delete-batch",
@@ -788,9 +788,8 @@ export function BatchStockTable() {
                       Edit
                     </Button>
                     <Button
-                      variant="outline"
+                      variant="danger"
                       fullWidth
-                      className="text-danger hover:bg-[#FBE3E3] hover:border-danger/30"
                       onClick={() =>
                         setPendingConfirm({ kind: "delete-batch", batch })
                       }
