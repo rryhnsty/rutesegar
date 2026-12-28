@@ -8,7 +8,11 @@ import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
-import { formatRupiah, getProductImage } from "@/lib/format";
+import {
+  formatHomeRemainingTime,
+  formatRupiah,
+  getProductImage,
+} from "@/lib/format";
 import { calcRemainingHours, getRiskStatus } from "@/lib/formulas";
 import type {
   BatchWithProduct,
@@ -59,6 +63,7 @@ function refreshEvent() {
 
 export function BatchStockTable() {
   const [batches, setBatches] = useState<BatchWithProduct[]>([]);
+  const [generatedAt, setGeneratedAt] = useState<number | null>(null);
   const [products, setProducts] = useState<ProductRecord[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [summary, setSummary] = useState<SummaryApiResponse["summary"] | null>(
@@ -86,6 +91,7 @@ export function BatchStockTable() {
   const [drafts, setDrafts] = useState<RowDraft[]>([blankRow()]);
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
+  const referenceTime = generatedAt ?? Date.now();
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -102,7 +108,7 @@ export function BatchStockTable() {
         productResponse.json(),
         summaryResponse.json(),
       ])) as [
-        Partial<{ batches: BatchWithProduct[]; error: string }>,
+        Partial<{ batches: BatchWithProduct[]; error: string; generated_at: string }>,
         ProductPayload,
         Partial<SummaryApiResponse> & { error?: string },
       ];
@@ -110,6 +116,8 @@ export function BatchStockTable() {
         throw new Error(batchData.error ?? "Gagal memuat data stok.");
       }
       setBatches(batchData.batches ?? []);
+      const serverReferenceTime = Date.parse(batchData.generated_at ?? "");
+      setGeneratedAt(Number.isNaN(serverReferenceTime) ? null : serverReferenceTime);
       if (productResponse.ok) {
         setProducts(productData.products ?? []);
         setCategories(productData.categories ?? []);
@@ -535,6 +543,7 @@ export function BatchStockTable() {
         batches={filtered}
         loading={loading}
         error={productError ?? error}
+        referenceTime={referenceTime}
         onDeleteProduct={(product) =>
           setPendingConfirm({ kind: "delete-product", product })
         }
@@ -677,7 +686,7 @@ export function BatchStockTable() {
                         {batch.qty_remaining} pcs
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums text-ink">
-                        {batch.sisa_jam.toFixed(1)} jam
+                        {formatHomeRemainingTime(batch.expiry_at, referenceTime)}
                       </td>
                       <td className="px-4 py-3 text-center">
                         <Badge variant={STATUS_BADGE[batch.status]}
@@ -753,7 +762,7 @@ export function BatchStockTable() {
                     <div>
                       <span className="text-ink-muted">Sisa waktu</span>
                       <p className="font-semibold text-ink tabular-nums">
-                        {batch.sisa_jam.toFixed(1)} jam
+                        {formatHomeRemainingTime(batch.expiry_at, referenceTime)}
                       </p>
                     </div>
                     <div>

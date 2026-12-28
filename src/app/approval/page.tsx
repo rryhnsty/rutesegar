@@ -409,8 +409,8 @@ export default function ApprovalPage() {
           title="Persetujuan Rekomendasi Promo"
           description="Periksa saran diskon satuan dan Paket Hemat untuk stok roti yang segera melewati batas simpan. Promo baru tayang setelah Anda menyetujuinya."
           actions={
-            <>
-              <span className="inline-flex items-center justify-center h-10 px-4 rounded-lg border border-accent/40 bg-accent/20 text-sm font-semibold text-accent-hover whitespace-nowrap">
+            <div className="approval-actions">
+              <span className="inline-flex items-center justify-center px-4 rounded-lg border border-accent/40 bg-accent/20 text-sm font-semibold text-accent-hover">
                 {engineLabel}
               </span>
               <Button
@@ -420,7 +420,7 @@ export default function ApprovalPage() {
               >
                 {isAnalyzing ? "Memeriksa Stok..." : "Buat Rekomendasi"}
               </Button>
-            </>
+            </div>
           }
         />
 
@@ -558,13 +558,20 @@ export default function ApprovalPage() {
                 promoCopy: proposal.promo_copy,
               };
 
-              const liveDiscountRatio = draft.discountPercent / 100;
-              const livePromoPrice = roundToHundred(
-                proposal.normal_price_total * (1 - liveDiscountRatio),
-              );
+              const displayedDiscountPercent = isLive
+                ? Math.round(proposal.discount_percent)
+                : draft.discountPercent;
+              const liveDiscountRatio = displayedDiscountPercent / 100;
+              const livePromoPrice = isLive
+                ? proposal.promo_price
+                : roundToHundred(
+                    proposal.normal_price_total * (1 - liveDiscountRatio),
+                  );
               const liveIsBelowModal = livePromoPrice < proposal.hpp_price_total;
               const liveTotalPromo = livePromoPrice * proposal.qty;
-              const liveTotalMargin = liveTotalPromo - proposal.total_hpp;
+              const liveTotalMargin = isLive
+                ? proposal.net_margin
+                : liveTotalPromo - proposal.total_hpp;
 
               const statusBadge = statusBadgeInfo(proposal.status, isLive);
               const reasonText = reasons[proposal.id];
@@ -673,42 +680,52 @@ export default function ApprovalPage() {
 
                       <div className="rounded-xl border border-border-warm bg-cream p-4 space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <label
-                            htmlFor={`discount-${proposal.id}`}
-                            className="text-xs font-semibold text-ink"
-                          >
-                            Atur Besaran Diskon
-                          </label>
+                          {isLive ? (
+                            <span className="text-xs font-semibold text-ink">
+                              Diskon tayang
+                            </span>
+                          ) : (
+                            <label
+                              htmlFor={`discount-${proposal.id}`}
+                              className="text-xs font-semibold text-ink"
+                            >
+                              Atur Besaran Diskon
+                            </label>
+                          )}
                           <span className="text-sm font-bold tabular-nums text-ink">
-                            {draft.discountPercent}%
+                            {displayedDiscountPercent}%
                           </span>
                         </div>
-                        <input
-                          id={`discount-${proposal.id}`}
-                          type="range"
-                          min={0}
-                          max={65}
-                          step={1}
-                          value={draft.discountPercent}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setDrafts((prev) => ({
-                              ...prev,
-                              [proposal.id]: {
-                                ...draft,
-                                discountPercent: val,
-                              },
-                            }));
-                          }}
-                          className="w-full accent-accent cursor-pointer"
-                        />
-                        <div className="flex items-center justify-between text-xs text-ink-muted tabular-nums">
-                          <span>0%</span>
-                          <span>
-                            Batas aman sekitar {proposal.break_even_pct}%
-                          </span>
-                          <span>65%</span>
-                        </div>
+                        {!isLive ? (
+                          <>
+                            <input
+                              id={`discount-${proposal.id}`}
+                              type="range"
+                              min={0}
+                              max={65}
+                              step={1}
+                              value={draft.discountPercent}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setDrafts((prev) => ({
+                                  ...prev,
+                                  [proposal.id]: {
+                                    ...draft,
+                                    discountPercent: val,
+                                  },
+                                }));
+                              }}
+                              className="w-full accent-accent cursor-pointer"
+                            />
+                            <div className="flex items-center justify-between text-xs text-ink-muted tabular-nums">
+                              <span>0%</span>
+                              <span>
+                                Batas aman sekitar {proposal.break_even_pct}%
+                              </span>
+                              <span>65%</span>
+                            </div>
+                          </>
+                        ) : null}
                         {liveIsBelowModal ? (
                           <p className="text-xs font-semibold text-danger">
                             Perhatian: Harga promo saat ini berada di bawah HPP
