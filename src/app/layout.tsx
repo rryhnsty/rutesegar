@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "RuteSegar | Pemantau Stok & Kedaluwarsa Bakery",
   description:
-    "Fondasi aplikasi web RuteSegar untuk memantau stok produk roti dan status risiko kedaluwarsa.",
+    "Aplikasi web RuteSegar untuk memantau stok produk roti, status risiko kedaluwarsa, dan persetujuan promo.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body className="min-h-screen antialiased bg-[#FBF6EE] text-[#2E1E14]">
+      <body className="min-h-screen antialiased bg-cream text-ink">
         {children}
       </body>
     </html>

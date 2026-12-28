@@ -60,6 +60,7 @@ export async function POST(
       sisaJam: proposal.sisa_jam,
     });
 
+    const wasRejected = proposal.status === "rejected";
     const supabase = getServerSupabase();
     const { error: updErr } = await supabase
       .from("agent_proposals")
@@ -68,6 +69,7 @@ export async function POST(
         discount_pct: safeCalc.discountRatio,
         is_below_hpp: safeCalc.isBelowHPP,
         promo_copy: copy.promo_copy,
+        ...(wasRejected ? { status: "pending" } : {}),
       })
       .eq("id", proposal.id);
 
@@ -81,9 +83,11 @@ export async function POST(
 
     await logTraceEvent({
       proposalId: proposal.id,
-      toolName: "calc_safe_discount",
-      summary: `Menyesuaikan harga aman "${copy.title}" ke ${formatRupiah(safeCalc.promoPrice)} (diskon ${safeCalc.discountPercent}%).`,
-      decision: "safe",
+      toolName: wasRejected ? "replan_bundle_options" : "calc_safe_discount",
+      summary: wasRejected
+        ? `Merancang ulang usulan ditolak "${copy.title}" ke harga aman ${formatRupiah(safeCalc.promoPrice)} (diskon ${safeCalc.discountPercent}%) dan mengembalikan ke daftar Menunggu Persetujuan.`
+        : `Menyesuaikan harga aman "${copy.title}" ke ${formatRupiah(safeCalc.promoPrice)} (diskon ${safeCalc.discountPercent}%).`,
+      decision: wasRejected ? "waiting" : "safe",
     });
 
     const refreshed = await getProposalsWithDetails(new Date());

@@ -1,4 +1,7 @@
 import Image from "next/image";
+import { Badge, type BadgeVariant } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import {
   formatRemainingHours,
   formatRupiah,
@@ -6,11 +9,11 @@ import {
 } from "@/lib/format";
 import type { BatchWithProduct, ProductRecord, RiskStatus } from "@/lib/types";
 
-const statusStyle: Record<RiskStatus, string> = {
-  Aman: "status-safe",
-  Waspada: "status-watch",
-  Kritis: "status-critical",
-  Kedaluwarsa: "status-expired",
+const STATUS_BADGE: Record<RiskStatus, BadgeVariant> = {
+  Aman: "safe",
+  Waspada: "warning",
+  Kritis: "danger",
+  Kedaluwarsa: "neutral",
 };
 
 interface ProductShowcaseProps {
@@ -18,6 +21,7 @@ interface ProductShowcaseProps {
   batches: BatchWithProduct[];
   loading: boolean;
   error: string | null;
+  onDeleteProduct?: (product: ProductRecord) => void;
 }
 
 export function ProductShowcase({
@@ -25,6 +29,7 @@ export function ProductShowcase({
   batches,
   loading,
   error,
+  onDeleteProduct,
 }: ProductShowcaseProps) {
   const earliestBatch = new Map<string, BatchWithProduct>();
   for (const batch of batches) {
@@ -34,25 +39,50 @@ export function ProductShowcase({
   }
 
   return (
-    <section className="catalog-section" aria-labelledby="catalog-title">
-      <h2 id="catalog-title">Produk di etalase</h2>
+    <section className="space-y-4" aria-labelledby="catalog-title">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-accent-hover">
+            Etalase toko
+          </p>
+          <h2 id="catalog-title" className="text-lg font-semibold text-ink">
+            Produk di etalase
+          </h2>
+        </div>
+        <p className="text-xs text-ink-muted">
+          Menampilkan produk beserta batch paling dekat kedaluwarsa.
+        </p>
+      </div>
+
       {error ? (
-        <p className="empty-state" role="alert">
-          {error}
-        </p>
+        <Card variant="surface">
+          <p className="text-sm text-danger text-center" role="alert">
+            {error}
+          </p>
+        </Card>
       ) : loading ? (
-        <p className="empty-state" role="status">
-          Memuat produk...
-        </p>
+        <Card variant="surface">
+          <p className="text-sm text-ink-muted text-center" role="status">
+            Memuat produk...
+          </p>
+        </Card>
       ) : products.length === 0 ? (
-        <p className="empty-state">Belum ada produk yang cocok.</p>
+        <Card variant="surface">
+          <p className="text-sm text-ink-muted text-center">
+            Belum ada produk yang cocok.
+          </p>
+        </Card>
       ) : (
-        <div className="product-gallery">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
           {products.map((product) => {
             const batch = earliestBatch.get(product.id);
             return (
-              <article className="product-card" key={product.id}>
-                <div className="product-photo">
+              <Card
+                key={product.id}
+                variant="surface"
+                className="overflow-hidden !p-0"
+              >
+                <div className="relative aspect-[1.18] bg-wheat/45 overflow-hidden">
                   <Image
                     src={getProductImage(
                       product.sku_name,
@@ -62,31 +92,53 @@ export function ProductShowcase({
                     alt={product.sku_name}
                     fill
                     unoptimized
-                    sizes="(max-width: 700px) 50vw, 25vw"
+                    sizes="(max-width: 768px) 50vw, 25vw"
+                    className="object-cover"
                   />
-                  {batch && (
-                    <span
-                      className={
-                        "status-chip product-status " +
-                        statusStyle[batch.status]
-                      }
+                  {batch ? (
+                    <div className="absolute top-2.5 right-2.5 z-10">
+                      <Badge variant={STATUS_BADGE[batch.status]}>
+                        {batch.status}
+                      </Badge>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+                      {product.category}
+                    </p>
+                    <h3 className="text-sm font-semibold text-ink line-clamp-1">
+                      {product.sku_name}
+                    </h3>
+                    <p className="text-sm font-bold text-ink tabular-nums">
+                      {formatRupiah(product.normal_price)}
+                    </p>
+                    {batch ? (
+                      <p className="text-xs text-ink-muted">
+                        Sisa waktu terdekat{" "}
+                        {formatRemainingHours(batch.sisa_jam)}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-ink-muted">
+                        Belum ada stok aktif
+                      </p>
+                    )}
+                  </div>
+
+                  {onDeleteProduct ? (
+                    <Button
+                      variant="outline"
+                      fullWidth
+                      className="text-danger hover:bg-[#FBE3E3] hover:border-danger/30"
+                      onClick={() => onDeleteProduct(product)}
                     >
-                      {batch.status}
-                    </span>
-                  )}
+                      Hapus
+                    </Button>
+                  ) : null}
                 </div>
-                <div className="product-card-copy">
-                  <span>{product.category}</span>
-                  <h3>{product.sku_name}</h3>
-                  <b>{formatRupiah(product.normal_price)}</b>
-                  {batch && (
-                    <small>
-                      Sisa waktu batch terdekat{" "}
-                      {formatRemainingHours(batch.sisa_jam)}
-                    </small>
-                  )}
-                </div>
-              </article>
+              </Card>
             );
           })}
         </div>

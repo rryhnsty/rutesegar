@@ -280,9 +280,11 @@ interface RawFlashSaleRow {
       qty: number;
       inventory_batches: {
         expiry_at: string;
+        qty_remaining: number;
         products: ProductRecord | ProductRecord[] | null;
       } | Array<{
         expiry_at: string;
+        qty_remaining: number;
         products: ProductRecord | ProductRecord[] | null;
       }> | null;
     }> | null;
@@ -295,9 +297,11 @@ interface RawFlashSaleRow {
       qty: number;
       inventory_batches: {
         expiry_at: string;
+        qty_remaining: number;
         products: ProductRecord | ProductRecord[] | null;
       } | Array<{
         expiry_at: string;
+        qty_remaining: number;
         products: ProductRecord | ProductRecord[] | null;
       }> | null;
     }> | null;
@@ -313,7 +317,7 @@ export async function getPublishedFlashSales(
     supabase
       .from("flash_sale_catalog")
       .select(
-        "id, proposal_id, sale_price, active_until, is_published, agent_proposals (title, discount_pct, promo_copy, proposal_batches (batch_id, qty, inventory_batches (expiry_at, products (id, sku_name, category, hpp_price, normal_price))))",
+        "id, proposal_id, sale_price, active_until, is_published, agent_proposals (title, discount_pct, promo_copy, proposal_batches (batch_id, qty, inventory_batches (expiry_at, qty_remaining, products (id, sku_name, category, hpp_price, normal_price))))",
       )
       .eq("is_published", true)
       .gt("active_until", now.toISOString())
@@ -343,23 +347,31 @@ export async function getPublishedFlashSales(
       if (!batch) continue;
       const rawProduct = Array.isArray(batch.products) ? batch.products[0] : batch.products;
       if (!rawProduct) continue;
+      const sisaBatch = calcRemainingHours(batch.expiry_at, now);
+      // Sembunyikan otomatis batch yang sudah kedaluwarsa atau stoknya habis
+      if (sisaBatch <= 0 || batch.qty_remaining <= 0) continue;
       const product: ProductRecord = {
         ...rawProduct,
         image_url: imageMap[normalizeSkuKey(rawProduct.sku_name)] ?? null,
       };
       items.push({
         batch_id: link.batch_id,
-        qty: link.qty,
+        qty: Math.min(link.qty, batch.qty_remaining),
         product,
-        sisa_jam: calcRemainingHours(batch.expiry_at, now),
+        sisa_jam: sisaBatch,
         expiry_at: batch.expiry_at,
       });
     }
     if (items.length === 0) continue;
 
+    // Untuk paket hemat, pastikan semua komponen batch masih tersedia
+    if (rawLinks.length >= 2 && items.length < rawLinks.length) continue;
+
     const primary = items[0];
     const isBundle = items.length >= 2;
     const bundleQty = isBundle ? Math.min(...items.map((it) => it.qty)) : primary.qty;
+    if (bundleQty <= 0) continue;
+
     const normalPriceTotal = isBundle
       ? items.reduce((s, it) => s + it.product.normal_price, 0)
       : primary.product.normal_price;
@@ -368,6 +380,8 @@ export async function getPublishedFlashSales(
       : primary.product.hpp_price;
 
     const sisaJam = calcRemainingHours(row.active_until, now);
+    if (sisaJam <= 0) continue;
+
     const discountPercent = Math.round(Number(prop.discount_pct) * 100);
 
     out.push({
@@ -392,6 +406,47 @@ export async function getPublishedFlashSales(
   }
 
   return out;
+}
+
+export interface PublicCatalogItem {
+  id: string;
+  title: string;
+  category: string;
+  image_url: string | null;
+  sku_name: string;
+  is_bundle: boolean;
+  item_names: string[];
+  normal_price: number;
+  sale_price: number;
+  discount_percent: number;
+  qty_available: number;
+  active_until: string;
+  sisa_jam: number;
+}
+
+/**
+ * Proyeksi khusus halaman pelanggan (/katalog).
+ * Sengaja tidak menyertakan HPP, untung/rugi, pesan internal pemilik, atau log.
+ */
+export async function getPublicCatalogItems(
+  now: Date = new Date(),
+): Promise<PublicCatalogItem[]> {
+  const sales = await getPublishedFlashSales(now);
+  return sales.map((sale) => ({
+    id: sale.id,
+    title: sale.title,
+    category: sale.product.category,
+    image_url: sale.product.image_url ?? null,
+    sku_name: sale.product.sku_name,
+    is_bundle: sale.is_bundle,
+    item_names: sale.bundle_items.map((it) => it.product.sku_name),
+    normal_price: sale.normal_price_total,
+    sale_price: sale.sale_price,
+    discount_percent: sale.discount_percent,
+    qty_available: sale.qty_available,
+    active_until: sale.active_until,
+    sisa_jam: calcRemainingHours(sale.active_until, now),
+  }));
 }
 
 export async function getAuditLogs(limit = 50): Promise<AuditLogItem[]> {
