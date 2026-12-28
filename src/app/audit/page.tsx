@@ -565,7 +565,10 @@ export default function AuditPage() {
                                 {ACTION_LABEL[log.tool_name] ?? log.tool_name}
                               </td>
                               <td className="px-4 py-3 text-center">
-                                <Badge variant={info.variant}>
+                                <Badge 
+                                  className="w-26 justify-center"
+                                  variant={info.variant}
+                                >
                                   {info.label}
                                 </Badge>
                               </td>

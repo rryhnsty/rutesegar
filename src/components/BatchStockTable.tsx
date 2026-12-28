@@ -40,6 +40,8 @@ type PendingConfirm =
     }
   | null;
 
+const STOCK_PAGE_SIZE = 10;
+
 const STATUS_BADGE: Record<RiskStatus, BadgeVariant> = {
   Aman: "safe",
   Waspada: "warning",
@@ -74,6 +76,7 @@ export function BatchStockTable() {
   const [productError, setProductError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("Semua status");
+  const [currentPage, setCurrentPage] = useState(1);
   const [modal, setModal] = useState<ModalKind>(null);
   const [editingBatch, setEditingBatch] = useState<BatchWithProduct | null>(
     null,
@@ -431,6 +434,17 @@ export function BatchStockTable() {
   }
 
   const matchingProductIds = new Set(filtered.map((batch) => batch.product_id));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / STOCK_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedBatches = filtered.slice(
+    (safePage - 1) * STOCK_PAGE_SIZE,
+    safePage * STOCK_PAGE_SIZE,
+  );
+  const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [query, status]);
   const normalizedQuery = query.trim().toLowerCase();
   const visibleProducts = products.filter((product) => {
     return status === "Semua status"
@@ -644,7 +658,7 @@ export function BatchStockTable() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-warm/60">
-                  {filtered.map((batch) => (
+                  {paginatedBatches.map((batch) => (
                     <tr key={batch.id} className="hover:bg-wheat/35">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
@@ -725,7 +739,7 @@ export function BatchStockTable() {
             </div>
 
             <div className="divide-y divide-border-warm/60 md:hidden">
-              {filtered.map((batch) => (
+              {paginatedBatches.map((batch) => (
                 <article key={batch.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -802,6 +816,58 @@ export function BatchStockTable() {
             </div>
           </Card>
         )}
+
+        {!loading && !error && totalPages > 1 ? (
+          <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-ink-muted tabular-nums">
+              Halaman {safePage} dari {totalPages} ({paginatedBatches.length}{" "}
+              produk)
+            </p>
+            <nav
+              aria-label="Navigasi halaman stok"
+              className="flex items-center gap-1.5"
+            >
+              <button
+                type="button"
+                aria-label="Halaman sebelumnya"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-warm bg-white text-sm font-medium text-ink transition-colors hover:bg-wheat/65 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                &lt;
+              </button>
+              {pageNumbers.map((pageNum) => {
+                const isActive = pageNum === safePage;
+                return (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums transition-colors cursor-pointer ${
+                      isActive
+                        ? "border-accent bg-accent text-ink"
+                        : "border-border-warm bg-white text-ink hover:bg-wheat/65"
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                aria-label="Halaman berikutnya"
+                disabled={safePage >= totalPages}
+                onClick={() =>
+                  setCurrentPage((p) => Math.min(totalPages, p + 1))
+                }
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-warm bg-white text-sm font-medium text-ink transition-colors hover:bg-wheat/65 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                &gt;
+              </button>
+            </nav>
+          </div>
+        ) : null}
       </section>
 
       <Modal

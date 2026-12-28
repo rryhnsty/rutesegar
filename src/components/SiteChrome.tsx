@@ -115,32 +115,139 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const triggerHomeAction = (action: "product" | "stock") => {
+    if (pathname === "/") {
+      window.dispatchEvent(
+        new Event(
+          action === "product" ? "rutesegar:new-product" : "rutesegar:new-stock",
+        ),
+      );
+      return;
+    }
+    router.push(`/?modal=${action}`);
+  };
+
   return (
-    <footer className="border-t border-border-warm bg-wheat/55 mt-12">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs text-ink-muted">
-        <Link href="/" aria-label="RuteSegar, beranda">
-          <Image
-            src="/images/logo-rutesegar.svg"
-            alt="RuteSegar"
-            width={112}
-            height={32}
-          />
-        </Link>
-        <nav aria-label="Tautan kaki halaman" className="flex flex-wrap gap-5">
-          <Link href="/" className="hover:text-accent-hover font-medium">
-            Beranda
-          </Link>
-          <Link href="/approval" className="hover:text-accent-hover font-medium">
-            Persetujuan
-          </Link>
-          <Link href="/promo" className="hover:text-accent-hover font-medium">
-            Promo
-          </Link>
-          <Link href="/audit" className="hover:text-accent-hover font-medium">
-            Riwayat
-          </Link>
-        </nav>
-        <span>Toko Roti Mentari · Malang, Indonesia</span>
+    <footer className="mt-12 border-t border-border-warm bg-cream text-ink">
+      
+
+      
+
+      {/* Kolom utama footer */}
+      <div className="bg-white">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1fr]">
+          <div className="space-y-3">
+            <Link href="/" aria-label="RuteSegar, beranda" className="inline-flex">
+              <Image
+                src="/images/logo-rutesegar.svg"
+                alt="RuteSegar"
+                width={126}
+                height={36}
+              />
+            </Link>
+            <p className="max-w-xs text-xs leading-relaxed text-ink-muted">
+              Membantu toko roti menjual stok segar harian dengan cepat sambil
+              tetap menjaga modal usaha.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold text-ink">Menu</h3>
+            <ul className="space-y-2 text-xs text-ink-muted">
+              <li>
+                <Link href="/" className="hover:text-accent-hover transition-colors">
+                  Beranda
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/approval"
+                  className="hover:text-accent-hover transition-colors"
+                >
+                  Persetujuan Promo
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/promo"
+                  className="hover:text-accent-hover transition-colors"
+                >
+                  Promo Hari Ini
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/audit"
+                  className="hover:text-accent-hover transition-colors"
+                >
+                  Riwayat Aktivitas
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold text-ink">Tentang Toko</h3>
+            <ul className="space-y-2 text-xs text-ink-muted">
+              <li>Jam ambil s.d. 21.00 WIB</li>
+              <li>Dipanggang segar harian</li>
+              <li>Harga hemat transparan</li>
+              <li>Kurangi roti terbuang</li>
+            </ul>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold text-ink">Akses Cepat</h3>
+            <ul className="space-y-2 text-xs text-ink-muted">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => triggerHomeAction("product")}
+                  className="hover:text-accent-hover transition-colors cursor-pointer"
+                >
+                  + Produk Baru
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => triggerHomeAction("stock")}
+                  className="hover:text-accent-hover transition-colors cursor-pointer"
+                >
+                  Stok Harian
+                </button>
+              </li>
+              <li>
+                <a
+                  href="/api/batches/template"
+                  className="hover:text-accent-hover transition-colors"
+                >
+                  Unduh Contoh File
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold text-ink">Bantuan</h3>
+            <ul className="space-y-2 text-xs text-ink-muted">
+              <li>Toko Roti Mentari</li>
+              <li>Malang, Jawa Timur</li>
+              <li>Setiap hari 07.00 - 21.00</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      {/* Baris hak cipta */}
+      <div className="border-t border-border-warm bg-white">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs text-ink-muted">
+          <span>RuteSegar | Pengelolaan Stok &amp; Promo Toko Roti</span>
+          <span>Hak cipta dilindungi</span>
+        </div>
       </div>
     </footer>
   );
