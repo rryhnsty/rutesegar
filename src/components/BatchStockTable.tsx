@@ -721,7 +721,7 @@ export function BatchStockTable() {
       />
 
       {/* Full-Width Balanced Inventory Table (matching Next) */}
-      <section id="stok-harian" className="pt-4 pb-10">
+      <section id="stok-harian" className="scroll-mt-20 pt-4 pb-10 md:scroll-mt-36">
         <div className="max-w-[1160px] mx-auto px-5">
           <div className="flex flex-col gap-3 pb-3 border-b border-[#EAEAEA] mb-1">
             <div className="flex flex-wrap items-center justify-between gap-3">

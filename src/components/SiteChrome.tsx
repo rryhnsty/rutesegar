@@ -88,7 +88,7 @@ export function SiteHeader() {
 
       {/* Two-Tier Header */}
       <header
-        className="relative border-b border-[#EAEAEA] bg-white md:border-b-0"
+        className="sticky top-0 z-30 border-b border-[#EAEAEA] bg-white md:border-b-0"
         onKeyDown={(event) => {
           if (event.key === "Escape" && mobileMenuOpen && mobileMenuButton.current?.offsetWidth) {
             setMobileMenuOpen(false);
