@@ -174,7 +174,7 @@ export default function PromoPage() {
         <main className="flex-1 max-w-[1160px] w-full mx-auto px-5 pt-8 pb-[52px]">
           {/* 3 Summary Metric Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-            <div className="bg-[#FFF4E8] border border-[#F0DFC8] px-5 py-4 rounded-[2px]">
+            <div className="bg-white border border-[#E8DCCB] px-5 py-4 rounded-[2px]">
               <div className="text-[0.74rem] text-[#666666]">
                 Promo sedang tayang
               </div>
@@ -185,7 +185,7 @@ export default function PromoPage() {
                 Tampil otomatis di /katalog
               </div>
             </div>
-            <div className="bg-[#FFF4E8] border border-[#F0DFC8] px-5 py-4 rounded-[2px]">
+            <div className="bg-white border border-[#E8DCCB] px-5 py-4 rounded-[2px]">
               <div className="text-[0.74rem] text-[#666666]">
                 Total stok promo
               </div>
@@ -196,7 +196,7 @@ export default function PromoPage() {
                 pcs / paket tersedia
               </div>
             </div>
-            <div className="bg-[#FFF4E8] border border-[#F0DFC8] px-5 py-4 rounded-[2px]">
+            <div className="bg-white border border-[#E8DCCB] px-5 py-4 rounded-[2px]">
               <div className="text-[0.74rem] text-[#666666]">
                 Perkiraan hasil promo
               </div>

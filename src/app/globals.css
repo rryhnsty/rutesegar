@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme {
+  --font-sans: var(--font-poppins), "Poppins", "Segoe UI", system-ui, -apple-system, sans-serif;
   --color-cream: #fbf6ee;
   --color-wheat: #f7e8d0;
   --color-accent: #d98e32;
@@ -36,6 +37,16 @@
 
 html {
   scroll-behavior: smooth;
+  font-family:
+    var(--font-poppins),
+    "Poppins",
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
@@ -43,18 +54,47 @@ body {
   background-color: var(--bg-cream);
   color: var(--text-espresso);
   font-family:
-    "Plus Jakarta Sans",
-    "DM Sans",
-    ui-sans-serif,
+    var(--font-poppins),
+    "Poppins",
+    "Segoe UI",
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
-    "Segoe UI",
     sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea,
+option {
+  font-family: inherit;
+  -webkit-font-smoothing: antialiased;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+select.clean-select::picker-icon,
+select.clean-select::-ms-expand {
+  display: none;
+}
+
+select.clean-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+}
+
+.hero-bakery-bg {
+  background-color: #e5ddd8;
+  background-image: url("/images/hero-bakery.jpg");
+  background-size: cover;
+  background-position: right center;
+  background-repeat: no-repeat;
 }
 
 .hero-panel {

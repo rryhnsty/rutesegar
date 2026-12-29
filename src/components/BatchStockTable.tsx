@@ -1,22 +1,24 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProductShowcase } from "@/components/ProductShowcase";
-import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import {
-  formatHomeRemainingTime,
+  formatExpiryCountdown,
   formatRupiah,
   getProductImage,
 } from "@/lib/format";
 import { calcRemainingHours, getRiskStatus } from "@/lib/formulas";
 import type {
   BatchWithProduct,
+  FlashSaleItem,
   ProductRecord,
+  ProposalWithDetails,
   RiskStatus,
   SummaryApiResponse,
 } from "@/lib/types";
@@ -30,6 +32,7 @@ type RowDraft = { product_id: string; quantity: string; hours: string };
 type ModalKind = "product" | "stock" | "edit" | null;
 
 type PendingConfirm =
+  | { kind: "mark-empty"; batch: BatchWithProduct }
   | { kind: "delete-batch"; batch: BatchWithProduct }
   | { kind: "delete-product"; product: ProductRecord }
   | {
@@ -42,11 +45,18 @@ type PendingConfirm =
 
 const STOCK_PAGE_SIZE = 10;
 
-const STATUS_BADGE: Record<RiskStatus, BadgeVariant> = {
-  Aman: "safe",
-  Waspada: "warning",
-  Kritis: "danger",
-  Kedaluwarsa: "neutral",
+const STATUS_LABEL_FLAT: Record<RiskStatus, string> = {
+  Kritis: "Segera Jual",
+  Waspada: "Waspada",
+  Aman: "Aman",
+  Kedaluwarsa: "Kedaluwarsa",
+};
+
+const STATUS_BADGE_FLAT: Record<RiskStatus, string> = {
+  Kritis: "bg-[#D91E26] text-white",
+  Waspada: "bg-[#D98E32] text-white",
+  Aman: "bg-[#2E7D44] text-white",
+  Kedaluwarsa: "bg-[#5C534D] text-white",
 };
 
 const blankRow = (): RowDraft => ({
@@ -64,14 +74,18 @@ function refreshEvent() {
 }
 
 export function BatchStockTable() {
+  const router = useRouter();
   const [batches, setBatches] = useState<BatchWithProduct[]>([]);
-  const [generatedAt, setGeneratedAt] = useState<number | null>(null);
+  const [flashSales, setFlashSales] = useState<FlashSaleItem[]>([]);
+  const [proposals, setProposals] = useState<ProposalWithDetails[]>([]);
+  const [nowMs, setNowMs] = useState<number | null>(null);
   const [products, setProducts] = useState<ProductRecord[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [summary, setSummary] = useState<SummaryApiResponse["summary"] | null>(
     null,
   );
   const [loading, setLoading] = useState(true);
+  const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [productError, setProductError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -93,8 +107,31 @@ export function BatchStockTable() {
   const [tab, setTab] = useState<"manual" | "excel">("manual");
   const [drafts, setDrafts] = useState<RowDraft[]>([blankRow()]);
   const [showNewCategory, setShowNewCategory] = useState(false);
+  const [productImagePreview, setProductImagePreview] = useState<string | null>(null);
+  const [productImageName, setProductImageName] = useState("");
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
-  const referenceTime = generatedAt ?? Date.now();
+
+  useEffect(() => {
+    return () => {
+      if (productImagePreview) URL.revokeObjectURL(productImagePreview);
+    };
+  }, [productImagePreview]);
+
+  useEffect(() => {
+    if (modal !== "product") {
+      setProductImagePreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setProductImageName("");
+    }
+  }, [modal]);
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -119,8 +156,6 @@ export function BatchStockTable() {
         throw new Error(batchData.error ?? "Gagal memuat data stok.");
       }
       setBatches(batchData.batches ?? []);
-      const serverReferenceTime = Date.parse(batchData.generated_at ?? "");
-      setGeneratedAt(Number.isNaN(serverReferenceTime) ? null : serverReferenceTime);
       if (productResponse.ok) {
         setProducts(productData.products ?? []);
         setCategories(productData.categories ?? []);
@@ -132,6 +167,8 @@ export function BatchStockTable() {
       );
       if (summaryResponse.ok) {
         setSummary(summaryData.summary ?? null);
+        setFlashSales(summaryData.flash_sales ?? []);
+        setProposals(summaryData.proposals ?? []);
       }
     } catch (err) {
       setError(messageOf(err, "Tidak dapat memuat data."));
@@ -139,6 +176,36 @@ export function BatchStockTable() {
       setLoading(false);
     }
   }, []);
+
+  const handleAnalyze = useCallback(async () => {
+    setAnalyzing(true);
+    try {
+      const res = await fetch("/api/agent/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ maxHours: 48 }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        createdOrUpdated?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error ?? "Belum berhasil menyiapkan rekomendasi.");
+      }
+      setPageNotice({
+        type: "success",
+        text: `${json.createdOrUpdated ?? 0} saran promo siap kamu tinjau.`,
+      });
+      router.push("/approval");
+    } catch (err) {
+      setPageNotice({
+        type: "error",
+        text: messageOf(err, "Terjadi kendala saat membuat saran."),
+      });
+    } finally {
+      setAnalyzing(false);
+    }
+  }, [router]);
 
   useEffect(() => {
     void loadData();
@@ -148,6 +215,11 @@ export function BatchStockTable() {
     if (initialModal === "product" || initialModal === "stock") {
       setModalNotice("");
       setModal(initialModal);
+    }
+    const initialQuery = params.get("q");
+    if (initialQuery) {
+      setQuery(initialQuery);
+      setCurrentPage(1);
     }
 
     const refresh = () => {
@@ -162,13 +234,20 @@ export function BatchStockTable() {
       setTab("manual");
       setModal("stock");
     };
+    const handleSearch = (e: Event) => {
+      const val = (e as CustomEvent<string>).detail ?? "";
+      setQuery(String(val));
+      setCurrentPage(1);
+    };
     window.addEventListener("rutesegar:refresh", refresh);
     window.addEventListener("rutesegar:new-product", productModal);
     window.addEventListener("rutesegar:new-stock", stockModal);
+    window.addEventListener("rutesegar:search", handleSearch);
     return () => {
       window.removeEventListener("rutesegar:refresh", refresh);
       window.removeEventListener("rutesegar:new-product", productModal);
       window.removeEventListener("rutesegar:new-stock", stockModal);
+      window.removeEventListener("rutesegar:search", handleSearch);
     };
   }, [loadData]);
 
@@ -370,6 +449,29 @@ export function BatchStockTable() {
   async function executePendingConfirm() {
     if (!pendingConfirm) return;
 
+    if (pendingConfirm.kind === "mark-empty") {
+      const { batch } = pendingConfirm;
+      const response = await fetch(
+        `/api/batches/${encodeURIComponent(batch.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ qty_remaining: 0 }),
+        },
+      );
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(body.error ?? "Gagal memperbarui stok.");
+      }
+      setPendingConfirm(null);
+      setPageNotice({
+        type: "success",
+        text: `Stok "${batch.product.sku_name}" ditandai habis terjual (0 pcs).`,
+      });
+      refreshEvent();
+      return;
+    }
+
     if (pendingConfirm.kind === "delete-batch") {
       const { batch } = pendingConfirm;
       const response = await fetch(
@@ -482,6 +584,14 @@ export function BatchStockTable() {
 
   const confirmCopy = useMemo(() => {
     if (!pendingConfirm) return null;
+    if (pendingConfirm.kind === "mark-empty") {
+      return {
+        title: `Tandai ${pendingConfirm.batch.product.sku_name} habis?`,
+        description: `Jumlah stok (${pendingConfirm.batch.qty_remaining} pcs) akan diubah menjadi 0 pcs sebagai terjual habis.`,
+        confirmLabel: "Ya, tandai habis",
+        tone: "primary" as const,
+      };
+    }
     if (pendingConfirm.kind === "delete-batch") {
       return {
         title: `Hapus stok ${pendingConfirm.batch.product.sku_name}?`,
@@ -514,416 +624,631 @@ export function BatchStockTable() {
   return (
     <>
       {pageNotice ? (
-        <div
-          role={pageNotice.type === "error" ? "alert" : "status"}
-          className={`rounded-xl border px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 ${
-            pageNotice.type === "success"
-              ? "bg-safe-bg border-safe/30 text-safe"
-              : "bg-[#FBE3E3] border-danger/30 text-danger"
-          }`}
-        >
-          <span>{pageNotice.text}</span>
-          <button
-            type="button"
-            onClick={() => setPageNotice(null)}
-            className="text-xs font-semibold underline cursor-pointer shrink-0"
+        <div className="max-w-[1160px] mx-auto px-5 pt-6">
+          <div
+            role={pageNotice.type === "error" ? "alert" : "status"}
+            className={`border px-4 py-3 text-[0.8rem] font-medium flex items-center justify-between gap-3 ${
+              pageNotice.type === "success"
+                ? "bg-[#F1F7F2] border-[#2E6A3B]/30 text-[#2E6A3B]"
+                : "bg-[#FDF2F2] border-[#D91E26]/30 text-[#D91E26]"
+            }`}
           >
-            Tutup
-          </button>
+            <span>{pageNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setPageNotice(null)}
+              className="text-xs font-semibold underline cursor-pointer shrink-0"
+            >
+              Tutup
+            </button>
+          </div>
         </div>
       ) : null}
 
-      <section
-        className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:gap-4"
-        aria-label="Ringkasan stok"
-      >
-        {metrics.map((metric) => (
-          <Card key={metric.label}>
-            <span className="text-xs font-medium text-ink-muted">
-              {metric.label}
-            </span>
-            <b
-              className={`mt-2 text-2xl font-bold tabular-nums ${metric.valueClass}`}
+      {/* 3-Column Warm Cream Summary Cards (matching Next) */}
+      <section className="pt-11 pb-4" aria-label="Ringkasan stok">
+        <div className="max-w-[1160px] mx-auto px-5 grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="bg-white border border-[#E8DCCB] px-6 py-[26px] flex flex-col items-start gap-1">
+            <div className="text-[0.72rem] text-[#666666]">
+              {summary?.at_risk_count ?? atRisk.length} produk mendekati batas simpan
+            </div>
+            <div className="text-[1.6rem] font-bold text-[#222222] tracking-[-0.02em] leading-[1.2] tabular-nums">
+              {formatRupiah(summary?.threat_hpp ?? 0)}
+            </div>
+            <div className="text-[0.85rem] font-semibold text-[#333333] mb-2">
+              Modal yang perlu dijaga
+            </div>
+            <button
+              type="button"
+              disabled={analyzing}
+              onClick={() => void handleAnalyze()}
+              className="text-[#CE9124] hover:text-[#222222] disabled:opacity-60 text-[0.7rem] font-bold tracking-[0.06em] cursor-pointer focus:outline-none"
             >
-              {metric.value}
-            </b>
-            <small className="mt-1 text-xs text-ink-muted">{metric.note}</small>
-          </Card>
-        ))}
+              {analyzing ? "MEMPROSES..." : "CEK REKOMENDASI >"}
+            </button>
+          </div>
+
+          <div className="bg-white border border-[#E8DCCB] px-6 py-[26px] flex flex-col items-start gap-1">
+            <div className="text-[0.72rem] text-[#666666]">
+              {summary?.live_promo_count ?? 0} promo sedang tayang
+            </div>
+            <div className="text-[1.6rem] font-bold text-[#2E6A3B] tracking-[-0.02em] leading-[1.2] tabular-nums">
+              {formatRupiah(summary?.saved_sales ?? 0)}
+            </div>
+            <div className="text-[0.85rem] font-semibold text-[#333333] mb-2">
+              Estimasi penjualan selamat
+            </div>
+            <Link
+              href="/promo"
+              className="text-[#CE9124] hover:text-[#222222] text-[0.7rem] font-bold tracking-[0.06em]"
+            >
+              LIHAT PROMO &gt;
+            </Link>
+          </div>
+
+          <div className="bg-white border border-[#E8DCCB] px-6 py-[26px] flex flex-col items-start gap-1">
+            <div className="text-[0.72rem] text-[#666666]">
+              {summary?.expired_count ?? 0} item lewat batas simpan otomatis dikunci
+            </div>
+            <div className="text-[1.6rem] font-bold text-[#D91E26] tracking-[-0.02em] leading-[1.2] tabular-nums">
+              {summary?.pending_count ?? 0} produk
+            </div>
+            <div className="text-[0.85rem] font-semibold text-[#333333] mb-2">
+              Menunggu persetujuanmu
+            </div>
+            <Link
+              href="/approval"
+              className="text-[#CE9124] hover:text-[#222222] text-[0.7rem] font-bold tracking-[0.06em]"
+            >
+              TINJAU SEKARANG &gt;
+            </Link>
+          </div>
+        </div>
       </section>
 
       <ProductShowcase
         products={visibleProducts}
         batches={filtered}
+        flashSales={flashSales}
+        proposals={proposals}
         loading={loading}
         error={productError ?? error}
-        referenceTime={referenceTime}
+        nowMs={nowMs}
+        onAnalyze={() => void handleAnalyze()}
         onDeleteProduct={(product) =>
           setPendingConfirm({ kind: "delete-product", product })
         }
       />
 
-      <section id="stok-harian" className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-accent-hover">
-              Operasional toko
-            </p>
-            <h2 className="text-lg font-semibold text-ink">
-              Daftar stok &amp; batas simpan
-            </h2>
-            <p className="text-xs text-ink-muted">
-              Periksa jumlah stok dan sisa waktu setiap batch.
-            </p>
-          </div>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setModalNotice("");
-              setTab("manual");
-              setModal("stock");
-            }}
-          >
-            + Tambah stok
-          </Button>
-        </div>
-
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <div className="flex-1">
-            <Input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari nama produk atau kategori"
-              aria-label="Cari produk"
-            />
-          </div>
-          <div className="w-full sm:w-52">
-            <Select
-              aria-label="Filter status"
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-            >
-              <option>Semua status</option>
-              <option>Aman</option>
-              <option>Waspada</option>
-              <option>Kritis</option>
-              <option>Kedaluwarsa</option>
-            </Select>
-          </div>
-          <Button
-            variant="outline"
-            onClick={() => void loadData()}
-            disabled={loading}
-          >
-            Muat ulang
-          </Button>
-        </div>
-
-        {error ? (
-          <Card variant="surface" className="border-danger/30 bg-[#FBE3E3]">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm text-danger">
-              <span>{error}</span>
-              <Button variant="danger" onClick={() => void loadData()}>
-                Coba lagi
-              </Button>
+      {/* Full-Width Balanced Inventory Table (matching Next) */}
+      <section id="stok-harian" className="pt-4 pb-10">
+        <div className="max-w-[1160px] mx-auto px-5">
+          <div className="flex flex-col gap-3 pb-3 border-b border-[#EAEAEA] mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="m-0 text-[1.05rem] font-bold text-[#222222]">
+                  Daftar stok &amp; batas simpan
+                </h2>
+                <p className="m-0 mt-0.5 text-[0.76rem] text-[#666666]">
+                  Pantau jumlah stok, biaya modal, dan sisa waktu layak jual setiap produk hari ini.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalNotice("");
+                  setTab("manual");
+                  setModal("stock");
+                }}
+                className="bg-[#E5A93B] hover:bg-[#CE9124] text-white text-[0.76rem] font-semibold px-4 h-[34px] rounded-[2px] cursor-pointer focus:outline-none whitespace-nowrap"
+              >
+                + Tambah stok
+              </button>
             </div>
-          </Card>
-        ) : loading ? (
-          <Card variant="surface">
-            <p className="text-sm text-ink-muted text-center" role="status">
+
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,0.8fr)_auto] gap-2.5">
+              <div className="relative flex items-center border border-[#D5D5D5] bg-white h-[36px] w-full rounded-[2px]">
+                <svg
+                  className="ml-2.5 text-[#666666] shrink-0"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Cari nama produk atau kategori"
+                  aria-label="Cari nama produk atau kategori"
+                  className="flex-1 min-w-0 px-2.5 text-[0.76rem] text-[#333333] bg-transparent outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setCurrentPage(1);
+                    }}
+                    aria-label="Hapus pencarian"
+                    className="px-2 text-[#666666] hover:text-[#222222] text-[0.9rem] leading-none cursor-pointer focus:outline-none"
+                  >
+                    &times;
+                  </button>
+                )}
+              </div>
+
+              <div className="relative inline-flex items-center w-full">
+                <select
+                  aria-label="Filter status"
+                  value={status}
+                  onChange={(event) => {
+                    setStatus(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="clean-select border border-[#D5D5D5] bg-white h-[36px] leading-[34px] py-0 pl-3 pr-9 w-full text-[0.76rem] text-[#333333] outline-none focus:border-[#E5A93B] cursor-pointer rounded-[2px]"
+                >
+                  <option value="Semua status">Semua status ({batches.length})</option>
+                  <option value="Kritis">Segera Jual ({batches.filter((b) => b.status === "Kritis").length})</option>
+                  <option value="Waspada">Waspada ({batches.filter((b) => b.status === "Waspada").length})</option>
+                  <option value="Aman">Aman ({batches.filter((b) => b.status === "Aman").length})</option>
+                  <option value="Kedaluwarsa">Kedaluwarsa ({batches.filter((b) => b.status === "Kedaluwarsa").length})</option>
+                </select>
+                <svg
+                  className="pointer-events-none absolute right-2.5 text-[#666666]"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                disabled={loading}
+                className="border border-[#D5D5D5] bg-white hover:border-[#222222] disabled:opacity-50 text-[#222222] text-[0.76rem] font-semibold px-3.5 h-[36px] rounded-[2px] cursor-pointer focus:outline-none inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <svg
+                  className={loading ? "animate-spin" : ""}
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="23 4 23 10 17 10" />
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                </svg>
+                <span>{loading ? "Memuat..." : "Muat ulang"}</span>
+              </button>
+            </div>
+          </div>
+
+          {error ? (
+            <div className="border border-[#D91E26] bg-[#FDF2F2] px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-[0.82rem] text-[#D91E26]">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                className="bg-[#D91E26] hover:bg-[#B81920] text-white text-[0.76rem] font-semibold px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
+              >
+                Coba lagi
+              </button>
+            </div>
+          ) : loading ? (
+            <div className="bg-white border border-[#EAEAEA] py-10 text-center text-[0.82rem] text-[#666666]" role="status">
               Memuat data stok...
-            </p>
-          </Card>
-        ) : filtered.length === 0 ? (
-          <Card variant="surface">
-            <p className="text-sm text-ink-muted text-center">
-              Tidak ada batch yang sesuai filter.
-            </p>
-          </Card>
-        ) : (
-          <Card variant="surface" className="overflow-hidden !p-0">
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="bg-wheat text-accent-hover border-b border-border-warm text-xs font-semibold">
-                    <th className="px-4 py-3">Produk</th>
-                    <th className="px-4 py-3">Kategori</th>
-                    <th className="px-4 py-3 text-right">HPP</th>
-                    <th className="px-4 py-3 text-right">Harga jual</th>
-                    <th className="px-4 py-3 text-right">Stok</th>
-                    <th className="px-4 py-3 text-center">Sisa jam</th>
-                    <th className="px-4 py-3 text-center">Status</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-warm/60">
-                  {paginatedBatches.map((batch) => (
-                    <tr key={batch.id} className="hover:bg-wheat/35">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="bg-white border border-[#EAEAEA] py-10 text-center text-[0.82rem] text-[#666666]">
+              Tidak ada produk yang sesuai filter.
+            </div>
+          ) : (
+            <div className="bg-white border border-[#EAEAEA] overflow-hidden">
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[880px] table-fixed border-collapse text-[0.8rem]">
+                  <colgroup>
+                    <col className="w-[21%]" />
+                    <col className="w-[13%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[11%]" />
+                    <col className="w-[15%]" />
+                  </colgroup>
+                  <thead className="bg-wheat">
+                    <tr>
+                      <th className="text-[0.7rem] font-semibold uppercase tracking-[0.05em] text-accent-hover text-left py-3.5 px-4 border-b border-border-warm whitespace-nowrap">
+                        Produk
+                      </th>
+                      <th className="text-[0.7rem] font-semibold uppercase tracking-[0.05em] text-accent-hover text-left py-3.5 px-3 border-b border-border-warm whitespace-nowrap">
+                        Kategori
+                      </th>
+                      <th className="text-[0.7rem] font-semibold uppercase tracking-[0.05em] text-accent-hover text-center py-3.5 px-3 border-b border-border-warm whitespace-nowrap">
+                        Jumlah
+                      </th>
+                      <th className="text-[0.7rem] font-semibold uppercase tracking-[0.05em] text-accent-hover text-right py-3.5 px-3 border-b border-border-warm whitespace-nowrap">
+                        Modal
+                      </th>
+                      <th className="text-[0.7rem] font-semibold uppercase tracking-[0.05em] text-accent-hover text-right py-3.5 px-3 border-b border-border-warm whitespace-nowrap">
+                        Harga Normal
+                      </th>
+                      <th className="text-[0.7rem] font-semibold uppercase tracking-[0.05em] text-accent-hover text-center py-3.5 px-3 border-b border-border-warm whitespace-nowrap">
+                        Sisa Waktu
+                      </th>
+                      <th className="text-[0.7rem] font-semibold uppercase tracking-[0.05em] text-accent-hover text-center py-3.5 px-3 border-b border-border-warm whitespace-nowrap">
+                        Status
+                      </th>
+                      <th className="text-[0.7rem] font-semibold uppercase tracking-[0.05em] text-accent-hover text-center py-3.5 px-4 border-b border-border-warm whitespace-nowrap">
+                        Tindakan
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedBatches.map((batch) => {
+                      const cd = formatExpiryCountdown(batch.expiry_at, nowMs);
+                      return (
+                        <tr key={batch.id} className="hover:bg-[#FCFAF7]">
+                          <td className="py-2.5 px-4 border-b border-[#EAEAEA]">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={getProductImage(
+                                  batch.product.sku_name,
+                                  batch.product.category,
+                                  batch.product.image_url,
+                                )}
+                                alt={batch.product.sku_name}
+                                className="w-[40px] h-[40px] shrink-0 object-cover border border-[#F0EAE2] bg-white rounded-[2px]"
+                              />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-[#222222] truncate">
+                                  {batch.product.sku_name}
+                                </div>
+                                <div className="text-[0.68rem] text-[#888888] tabular-nums truncate">
+                                  {new Date(batch.expiry_at).toLocaleString(
+                                    "id-ID",
+                                    { dateStyle: "medium", timeStyle: "short" },
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 border-b border-[#EAEAEA] text-[0.76rem] text-[#666666] truncate">
+                            {batch.product.category || "-"}
+                          </td>
+                          <td className="py-2.5 px-3 border-b border-[#EAEAEA] text-center tabular-nums">
+                            {batch.qty_remaining} pcs
+                          </td>
+                          <td className="py-2.5 px-3 border-b border-[#EAEAEA] text-right tabular-nums">
+                            {formatRupiah(batch.product.hpp_price)}
+                          </td>
+                          <td className="py-2.5 px-3 border-b border-[#EAEAEA] text-right tabular-nums">
+                            {formatRupiah(batch.product.normal_price)}
+                          </td>
+                          <td className="py-2.5 px-3 border-b border-[#EAEAEA] text-center tabular-nums">
+                            {cd.expired ? (
+                              <span className="text-[0.72rem] font-semibold text-[#8C7D70] whitespace-nowrap">
+                                {cd.expiredLabel}
+                              </span>
+                            ) : cd.days > 0 ? (
+                              <div className="leading-[1.25]">
+                                <div className="text-[0.68rem] text-[#666666]">
+                                  {cd.days} hari
+                                </div>
+                                <div className="text-[0.78rem] font-semibold text-[#222222] tabular-nums">
+                                  {cd.clock}
+                                </div>
+                              </div>
+                            ) : (
+                              <span
+                                className={`text-[0.78rem] font-semibold tabular-nums whitespace-nowrap ${
+                                  cd.urgent ? "text-[#D91E26]" : "text-[#222222]"
+                                }`}
+                              >
+                                {cd.clock}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 border-b border-[#EAEAEA] text-center">
+                            <span
+                              className={`inline-block text-[0.65rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${STATUS_BADGE_FLAT[batch.status]}`}
+                            >
+                              {STATUS_LABEL_FLAT[batch.status]}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 border-b border-[#EAEAEA] text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => openEditBatch(batch)}
+                              className="text-[0.72rem] font-semibold text-[#CE9124] hover:text-[#222222] px-1.5 py-0.5 cursor-pointer focus:outline-none"
+                            >
+                              Edit
+                            </button>
+                            {batch.qty_remaining > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingConfirm({
+                                    kind: "mark-empty",
+                                    batch,
+                                  })
+                                }
+                                className="text-[0.72rem] font-semibold text-[#666666] hover:text-[#222222] px-1.5 py-0.5 cursor-pointer focus:outline-none"
+                              >
+                                Habis
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingConfirm({
+                                  kind: "delete-batch",
+                                  batch,
+                                })
+                              }
+                              className="text-[0.72rem] font-semibold text-[#666666] hover:text-[#D91E26] px-1.5 py-0.5 cursor-pointer focus:outline-none"
+                            >
+                              Hapus
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="divide-y divide-[#EAEAEA] md:hidden">
+                {paginatedBatches.map((batch) => {
+                  const cd = formatExpiryCountdown(batch.expiry_at, nowMs);
+                  const timeText = cd.expired
+                    ? cd.expiredLabel
+                    : cd.days > 0
+                      ? `${cd.days} hari ${cd.clock}`
+                      : cd.clock;
+                  return (
+                    <article key={batch.id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <img
                             src={getProductImage(
                               batch.product.sku_name,
                               batch.product.category,
                               batch.product.image_url,
                             )}
-                            alt=""
-                            className="h-10 w-10 rounded-lg object-cover border border-border-warm shrink-0"
+                            alt={batch.product.sku_name}
+                            className="h-10 w-10 rounded-[2px] object-cover border border-[#EAEAEA] shrink-0"
                           />
-                          <div>
-                            <p className="font-semibold text-ink">
+                          <div className="min-w-0">
+                            <h3 className="text-[0.84rem] font-semibold text-[#222222] truncate">
                               {batch.product.sku_name}
-                            </p>
-                            <p className="text-xs text-ink-muted">
-                              {new Date(batch.expiry_at).toLocaleString(
-                                "id-ID",
-                                {
-                                  dateStyle: "medium",
-                                  timeStyle: "short",
-                                },
-                              )}
+                            </h3>
+                            <p className="text-[0.72rem] text-[#666666]">
+                              {batch.product.category || "-"}
                             </p>
                           </div>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted">
-                        {batch.product.category || "-"}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-ink-muted">
-                        {formatRupiah(batch.product.hpp_price)}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums font-medium text-ink">
-                        {formatRupiah(batch.product.normal_price)}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums font-semibold text-ink">
-                        {batch.qty_remaining} pcs
-                      </td>
-                      <td className="px-4 py-3 text-center tabular-nums text-ink">
-                        {formatHomeRemainingTime(batch.expiry_at, referenceTime)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <Badge variant={STATUS_BADGE[batch.status]}
-                        className="w-24 justify-center"
+                        <span
+                          className={`inline-block text-[0.65rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${STATUS_BADGE_FLAT[batch.status]}`}
                         >
-                          {batch.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            className="w-20"
-                            onClick={() => openEditBatch(batch)}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            variant="danger"
-                            className="w-20"
-                            onClick={() =>
-                              setPendingConfirm({
-                                kind: "delete-batch",
-                                batch,
-                              })
-                            }
-                          >
-                            Hapus
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="divide-y divide-border-warm/60 md:hidden">
-              {paginatedBatches.map((batch) => (
-                <article key={batch.id} className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={getProductImage(
-                          batch.product.sku_name,
-                          batch.product.category,
-                          batch.product.image_url,
-                        )}
-                        alt=""
-                        className="h-10 w-10 rounded-lg object-cover border border-border-warm shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-ink truncate">
-                          {batch.product.sku_name}
-                        </h3>
-                        <p className="text-xs text-ink-muted">
-                          {batch.product.category || "-"}
-                        </p>
+                          {STATUS_LABEL_FLAT[batch.status]}
+                        </span>
                       </div>
-                    </div>
-                    <Badge variant={STATUS_BADGE[batch.status]}>
-                      {batch.status}
-                    </Badge>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-wheat/55 p-3 text-xs">
-                    <div>
-                      <span className="text-ink-muted">Sisa stok</span>
-                      <p className="font-semibold text-ink tabular-nums">
-                        {batch.qty_remaining} pcs
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-ink-muted">Sisa waktu</span>
-                      <p className="font-semibold text-ink tabular-nums">
-                        {formatHomeRemainingTime(batch.expiry_at, referenceTime)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-ink-muted">HPP</span>
-                      <p className="font-medium text-ink tabular-nums">
-                        {formatRupiah(batch.product.hpp_price)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-ink-muted">Harga jual</span>
-                      <p className="font-medium text-ink tabular-nums">
-                        {formatRupiah(batch.product.normal_price)}
-                      </p>
-                    </div>
-                  </div>
+                      <div className="grid grid-cols-2 gap-2 bg-[#FFF4E8] p-3 text-[0.74rem]">
+                        <div>
+                          <span className="text-[#666666]">Sisa stok</span>
+                          <p className="font-semibold text-[#222222] tabular-nums">
+                            {batch.qty_remaining} pcs
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-[#666666]">Sisa waktu</span>
+                          <p className="font-semibold text-[#222222] tabular-nums">
+                            {timeText}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-[#666666]">Modal</span>
+                          <p className="font-medium text-[#222222] tabular-nums">
+                            {formatRupiah(batch.product.hpp_price)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-[#666666]">Harga normal</span>
+                          <p className="font-medium text-[#222222] tabular-nums">
+                            {formatRupiah(batch.product.normal_price)}
+                          </p>
+                        </div>
+                      </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      variant="outline"
-                      fullWidth
-                      onClick={() => openEditBatch(batch)}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      variant="danger"
-                      fullWidth
-                      onClick={() =>
-                        setPendingConfirm({ kind: "delete-batch", batch })
-                      }
-                    >
-                      Hapus
-                    </Button>
-                  </div>
-                </article>
-              ))}
+                      <div
+                        className={`grid gap-2 ${
+                          batch.qty_remaining > 0 ? "grid-cols-3" : "grid-cols-2"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openEditBatch(batch)}
+                          className="border border-[#D5D5D5] bg-white hover:border-[#222222] text-[#222222] text-[0.74rem] font-semibold py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                        >
+                          Edit
+                        </button>
+                        {batch.qty_remaining > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingConfirm({ kind: "mark-empty", batch })
+                            }
+                            className="border border-[#D5D5D5] bg-white hover:border-[#222222] text-[#666666] hover:text-[#222222] text-[0.74rem] font-semibold py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                          >
+                            Habis
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingConfirm({ kind: "delete-batch", batch })
+                          }
+                          className="border border-[#D91E26] bg-white hover:bg-[#D91E26] hover:text-white text-[#D91E26] text-[0.74rem] font-semibold py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             </div>
-          </Card>
-        )}
+          )}
 
-        {!loading && !error && totalPages > 1 ? (
-          <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-ink-muted tabular-nums">
-              Halaman {safePage} dari {totalPages} ({paginatedBatches.length}{" "}
-              produk)
-            </p>
-            <nav
-              aria-label="Navigasi halaman stok"
-              className="flex items-center gap-1.5"
-            >
-              <button
-                type="button"
-                aria-label="Halaman sebelumnya"
-                disabled={safePage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-warm bg-white text-sm font-medium text-ink transition-colors hover:bg-wheat/65 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                &lt;
-              </button>
-              {pageNumbers.map((pageNum) => {
-                const isActive = pageNum === safePage;
-                return (
+          {!loading && !error && filtered.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 text-[0.74rem] text-[#666666]">
+              <span className="tabular-nums">
+                Halaman {safePage} dari {totalPages} ({filtered.length} produk)
+              </span>
+              {totalPages > 1 ? (
+                <nav
+                  aria-label="Navigasi halaman stok"
+                  className="flex items-center gap-1"
+                >
                   <button
-                    key={pageNum}
                     type="button"
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border text-sm font-semibold tabular-nums transition-colors cursor-pointer ${
-                      isActive
-                        ? "border-accent bg-accent text-ink"
-                        : "border-border-warm bg-white text-ink hover:bg-wheat/65"
-                    }`}
+                    aria-label="Halaman sebelumnya"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="h-[32px] px-3 border border-[#D5D5D5] bg-white text-[#222222] hover:border-[#222222] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none"
                   >
-                    {pageNum}
+                    &lt;
                   </button>
-                );
-              })}
-              <button
-                type="button"
-                aria-label="Halaman berikutnya"
-                disabled={safePage >= totalPages}
-                onClick={() =>
-                  setCurrentPage((p) => Math.min(totalPages, p + 1))
-                }
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-warm bg-white text-sm font-medium text-ink transition-colors hover:bg-wheat/65 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                &gt;
-              </button>
-            </nav>
-          </div>
-        ) : null}
+                  {pageNumbers.map((pageNum) => {
+                    const isActive = pageNum === safePage;
+                    return (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => setCurrentPage(pageNum)}
+                        className={`h-[32px] min-w-[32px] px-2 border text-[0.74rem] font-semibold tabular-nums cursor-pointer focus:outline-none ${
+                          isActive
+                            ? "border-[#E5A93B] bg-[#E5A93B] text-white"
+                            : "border-[#D5D5D5] bg-white text-[#222222] hover:border-[#222222]"
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    aria-label="Halaman berikutnya"
+                    disabled={safePage >= totalPages}
+                    onClick={() =>
+                      setCurrentPage((p) => Math.min(totalPages, p + 1))
+                    }
+                    className="h-[32px] px-3 border border-[#D5D5D5] bg-white text-[#222222] hover:border-[#222222] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none"
+                  >
+                    &gt;
+                  </button>
+                </nav>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      {/* Dark Mid-Page Strip (flush between cream body and white footer) */}
+      <section className="relative z-10 bg-[#2C211A] text-white mt-6 -mb-10">
+        <div className="max-w-[1160px] mx-auto px-5 min-h-[68px] flex items-center justify-center text-center text-[0.85rem] font-semibold tracking-[0.14em]">
+          <span>JAGA MODAL USAHA, SELAMATKAN STOK HARI INI</span>
+        </div>
       </section>
 
       <Modal
         open={modal === "product"}
         onClose={() => setModal(null)}
         disableClose={saving}
-        eyebrow="Katalog toko"
-        title="Produk baru"
+        title="Tambah produk baru"
         description="Tambahkan produk beserta stok pertamanya."
         footer={
           <>
-            <Button
-              variant="outline"
+            <button
+              type="button"
               onClick={() => setModal(null)}
               disabled={saving}
+              className="border border-[#D5D5D5] bg-white text-[#333333] hover:border-[#222222] disabled:opacity-50 text-[0.76rem] font-medium px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
             >
               Batal
-            </Button>
-            <Button
+            </button>
+            <button
               type="submit"
               form="form-new-product"
-              variant="primary"
               disabled={saving}
+              className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-60 text-white text-[0.78rem] font-semibold px-5 py-2 rounded-[2px] cursor-pointer focus:outline-none"
             >
               {saving ? "Menyimpan..." : "Simpan produk"}
-            </Button>
+            </button>
           </>
         }
       >
         <form
           id="form-new-product"
-          className="space-y-3"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-3"
           onSubmit={saveProduct}
         >
-          <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-ink">Nama produk</span>
-            <Input
+          <label className="flex flex-col gap-1 text-[0.73rem] font-semibold text-[#333333] sm:col-span-2">
+            <span>Nama produk</span>
+            <input
               name="name"
               required
               maxLength={120}
               placeholder="Contoh: Croissant Butter"
+              className="border border-[#D5D5D5] px-2.5 py-[9px] text-[0.8rem] font-normal bg-white outline-none focus:border-[#E5A93B]"
             />
           </label>
 
-          <div className="space-y-1.5">
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-ink">Kategori</span>
-              {showNewCategory ? (
-                <Input
+          <div className="flex flex-col gap-1 text-[0.73rem] font-semibold text-[#333333] sm:col-span-2">
+            <span>Kategori</span>
+            {showNewCategory ? (
+              <input
+                name="category"
+                required
+                maxLength={60}
+                placeholder="Nama kategori baru"
+                className="border border-[#D5D5D5] px-2.5 py-[9px] text-[0.8rem] font-normal bg-white outline-none focus:border-[#E5A93B]"
+              />
+            ) : (
+              <div className="relative inline-flex items-center w-full">
+                <select
                   name="category"
                   required
-                  maxLength={60}
-                  placeholder="Nama kategori baru"
-                />
-              ) : (
-                <Select name="category" required defaultValue="">
+                  defaultValue=""
+                  className="clean-select w-full border border-[#D5D5D5] px-2.5 pr-8 py-[9px] text-[0.8rem] font-normal bg-white outline-none focus:border-[#E5A93B] cursor-pointer"
+                >
                   <option value="" disabled>
                     Pilih kategori
                   </option>
@@ -933,13 +1258,27 @@ export function BatchStockTable() {
                   {categories.length === 0 && (
                     <option value="Umum">Umum</option>
                   )}
-                </Select>
-              )}
-            </label>
+                </select>
+                <svg
+                  className="pointer-events-none absolute right-2.5 text-[#666666]"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setShowNewCategory(!showNewCategory)}
-              className="text-xs font-semibold text-accent-hover hover:underline cursor-pointer"
+              className="self-start mt-0.5 text-[0.72rem] font-semibold text-[#CE9124] hover:text-[#222222] cursor-pointer focus:outline-none"
             >
               {showNewCategory
                 ? "Pilih kategori yang ada"
@@ -947,57 +1286,116 @@ export function BatchStockTable() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-ink">HPP</span>
-              <Input name="hpp" type="number" min="0" step="1" required />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-ink">Harga jual</span>
-              <Input
-                name="normal_price"
-                type="number"
-                min="1"
-                step="1"
-                required
-              />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-ink">Stok awal</span>
-              <Input name="quantity" type="number" min="1" step="1" required />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-ink">Sisa jam</span>
-              <Input
-                name="hours"
-                type="number"
-                min="0.1"
-                max="720"
-                step="0.1"
-                defaultValue="24"
-                required
-              />
-            </label>
-          </div>
-
-          <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-ink">
-              Foto produk{" "}
-              <span className="font-normal text-ink-muted">
-                (opsional, JPG/PNG/WebP maks. 3 MB)
-              </span>
-            </span>
+          <label className="flex flex-col gap-1 text-[0.73rem] font-semibold text-[#333333]">
+            <span>Biaya modal per pcs (Rp)</span>
             <input
-              name="image"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="block w-full rounded-lg border border-border-warm bg-white px-3 py-2 text-xs text-ink"
+              name="hpp"
+              type="number"
+              min="0"
+              step="1"
+              required
+              className="border border-[#D5D5D5] px-2.5 py-[9px] text-[0.8rem] font-normal bg-white outline-none focus:border-[#E5A93B] tabular-nums"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-[0.73rem] font-semibold text-[#333333]">
+            <span>Harga jual normal (Rp)</span>
+            <input
+              name="normal_price"
+              type="number"
+              min="1"
+              step="1"
+              required
+              className="border border-[#D5D5D5] px-2.5 py-[9px] text-[0.8rem] font-normal bg-white outline-none focus:border-[#E5A93B] tabular-nums"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-[0.73rem] font-semibold text-[#333333]">
+            <span>Jumlah awal (pcs)</span>
+            <input
+              name="quantity"
+              type="number"
+              min="1"
+              step="1"
+              required
+              className="border border-[#D5D5D5] px-2.5 py-[9px] text-[0.8rem] font-normal bg-white outline-none focus:border-[#E5A93B] tabular-nums"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-[0.73rem] font-semibold text-[#333333]">
+            <span>Sisa waktu layak jual (jam)</span>
+            <input
+              name="hours"
+              type="number"
+              min="0.1"
+              max="720"
+              step="0.1"
+              defaultValue="24"
+              required
+              className="border border-[#D5D5D5] px-2.5 py-[9px] text-[0.8rem] font-normal bg-white outline-none focus:border-[#E5A93B] tabular-nums"
             />
           </label>
 
+          <div className="flex flex-col gap-1.5 text-[0.73rem] font-semibold text-[#333333] sm:col-span-2">
+            <span>Foto produk (opsional)</span>
+            <div className="flex items-center gap-3 border border-dashed border-[#D5D5D5] bg-[#F9F9F9] p-2.5">
+              <div className="w-[54px] h-[54px] shrink-0 bg-white border border-[#EAEAEA] overflow-hidden flex items-center justify-center">
+                {productImagePreview ? (
+                  <img
+                    src={productImagePreview}
+                    alt="Preview foto produk"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#9A9A9A"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="1" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-[0.74rem] font-normal text-[#333333] truncate">
+                  {productImageName ||
+                    "Tampil otomatis di Beranda, Persetujuan, Promo & Katalog."}
+                </div>
+                <div className="text-[0.68rem] font-normal text-[#888888] mt-0.5">
+                  Format JPG, PNG, WebP (maks. 3 MB)
+                </div>
+              </div>
+              <label className="shrink-0 border border-[#D5D5D5] bg-white hover:border-[#E5A93B] text-[#222222] text-[0.71rem] font-semibold px-3 py-1.5 rounded-[2px] cursor-pointer">
+                {productImageName ? "Ganti" : "Pilih foto"}
+                <input
+                  name="image"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (productImagePreview) URL.revokeObjectURL(productImagePreview);
+                    if (file) {
+                      setProductImagePreview(URL.createObjectURL(file));
+                      setProductImageName(file.name);
+                    } else {
+                      setProductImagePreview(null);
+                      setProductImageName("");
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
           {modalNotice ? (
             <p
-              className="rounded-lg border border-danger/30 bg-[#FBE3E3] px-3 py-2 text-xs font-medium text-danger"
+              className="sm:col-span-2 border-l-[3px] border-l-[#D91E26] bg-[#FDF2F2] px-3 py-2 text-[0.74rem] font-medium text-[#D91E26]"
               role="alert"
             >
               {modalNotice}
@@ -1010,121 +1408,165 @@ export function BatchStockTable() {
         open={modal === "stock"}
         onClose={() => setModal(null)}
         disableClose={saving || previewingExcel}
-        eyebrow="Persediaan toko"
         title="Stok harian"
         description="Catat beberapa produk sekaligus atau unggah file Excel."
         footer={
           tab === "manual" ? (
             <>
-              <Button
-                variant="outline"
+              <button
+                type="button"
                 onClick={() => setModal(null)}
                 disabled={saving}
+                className="border border-[#D5D5D5] bg-white text-[#333333] hover:border-[#222222] disabled:opacity-50 text-[0.76rem] font-medium px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
               >
                 Batal
-              </Button>
-              <Button
+              </button>
+              <button
                 type="submit"
                 form="form-new-batches"
-                variant="primary"
                 disabled={saving}
+                className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-60 text-white text-[0.78rem] font-semibold px-5 py-2 rounded-[2px] cursor-pointer focus:outline-none"
               >
                 {saving ? "Menyimpan..." : "Simpan stok"}
-              </Button>
+              </button>
             </>
           ) : (
-            <Button
-              variant="outline"
+            <button
+              type="button"
               onClick={() => setModal(null)}
               disabled={previewingExcel}
+              className="border border-[#D5D5D5] bg-white text-[#333333] hover:border-[#222222] disabled:opacity-50 text-[0.76rem] font-medium px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
             >
               Tutup
-            </Button>
+            </button>
           )
         }
       >
-        <div className="grid grid-cols-2 gap-2 border-b border-border-warm pb-3 mb-4">
-          <Button
-            variant={tab === "manual" ? "primary" : "outline"}
-            fullWidth
+        <div className="flex gap-5 border-b border-[#EAEAEA] mb-4">
+          <button
+            type="button"
             onClick={() => {
               setModalNotice("");
               setTab("manual");
             }}
+            className={`pb-2 text-[0.78rem] border-b-2 cursor-pointer focus:outline-none ${
+              tab === "manual"
+                ? "border-[#E5A93B] text-[#222222] font-semibold"
+                : "border-transparent text-[#666666] hover:text-[#222222]"
+            }`}
           >
             Input produk
-          </Button>
-          <Button
-            variant={tab === "excel" ? "primary" : "outline"}
-            fullWidth
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setModalNotice("");
               setTab("excel");
             }}
+            className={`pb-2 text-[0.78rem] border-b-2 cursor-pointer focus:outline-none ${
+              tab === "excel"
+                ? "border-[#E5A93B] text-[#222222] font-semibold"
+                : "border-transparent text-[#666666] hover:text-[#222222]"
+            }`}
           >
-            Upload Excel
-          </Button>
+            Upload Excel (.xlsx)
+          </button>
         </div>
 
         {tab === "manual" ? (
           <form
             id="form-new-batches"
-            className="space-y-3"
+            className="flex flex-col gap-3"
             onSubmit={saveBatches}
           >
-            <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
+            <div className="flex flex-col gap-2.5 max-h-[280px] overflow-y-auto pr-1">
               {drafts.map((draft, index) => (
                 <div
-                  className="rounded-xl border border-border-warm bg-wheat/45 p-3 space-y-2.5"
+                  className="border border-[#EAEAEA] bg-[#F9F9F9] p-3 flex flex-col gap-2.5"
                   key={index}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-ink">
+                    <span className="text-[0.73rem] font-semibold text-[#222222]">
                       Produk {index + 1}
                     </span>
                     {drafts.length > 1 ? (
                       <button
                         type="button"
-                        className="text-xs font-semibold text-danger hover:underline cursor-pointer"
+                        title={`Hapus baris Produk ${index + 1}`}
+                        aria-label={`Hapus baris Produk ${index + 1}`}
+                        className="inline-flex items-center justify-center w-7 h-7 text-[#888888] hover:text-[#D91E26] hover:bg-[#FDF2F2] rounded-[2px] transition-colors cursor-pointer focus:outline-none"
                         onClick={() =>
                           setDrafts((rows) =>
                             rows.filter((_, i) => i !== index),
                           )
                         }
                       >
-                        Hapus baris
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                          <path d="M10 11v6" />
+                          <path d="M14 11v6" />
+                          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                        </svg>
                       </button>
                     ) : null}
                   </div>
-                  <label className="block space-y-1">
-                    <span className="text-xs text-ink-muted">Produk</span>
-                    <Select
-                      required
-                      value={draft.product_id}
-                      onChange={(event) =>
-                        setDrafts((rows) =>
-                          rows.map((row, i) =>
-                            i === index
-                              ? { ...row, product_id: event.target.value }
-                              : row,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="" disabled>
-                        Pilih produk
-                      </option>
-                      {products.map((product) => (
-                        <option key={product.id} value={product.id}>
-                          {product.sku_name}
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[0.7rem] text-[#666666]">Produk</span>
+                    <div className="relative inline-flex items-center w-full">
+                      <select
+                        required
+                        value={draft.product_id}
+                        onChange={(event) =>
+                          setDrafts((rows) =>
+                            rows.map((row, i) =>
+                              i === index
+                                ? { ...row, product_id: event.target.value }
+                                : row,
+                            ),
+                          )
+                        }
+                        className="clean-select w-full border border-[#D5D5D5] px-2.5 pr-8 py-2 text-[0.78rem] bg-white outline-none focus:border-[#E5A93B] cursor-pointer"
+                      >
+                        <option value="" disabled>
+                          Pilih produk
                         </option>
-                      ))}
-                    </Select>
+                        {products.map((product) => (
+                          <option key={product.id} value={product.id}>
+                            {product.sku_name}
+                          </option>
+                        ))}
+                      </select>
+                      <svg
+                        className="pointer-events-none absolute right-2.5 text-[#666666]"
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </div>
                   </label>
                   <div className="grid grid-cols-2 gap-2.5">
-                    <label className="block space-y-1">
-                      <span className="text-xs text-ink-muted">Jumlah</span>
-                      <Input
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[0.7rem] text-[#666666]">Jumlah (pcs)</span>
+                      <input
                         type="number"
                         min="1"
                         step="1"
@@ -1138,11 +1580,12 @@ export function BatchStockTable() {
                             ),
                           )
                         }
+                        className="border border-[#D5D5D5] px-2.5 py-2 text-[0.78rem] bg-white outline-none focus:border-[#E5A93B] tabular-nums"
                       />
                     </label>
-                    <label className="block space-y-1">
-                      <span className="text-xs text-ink-muted">Sisa jam</span>
-                      <Input
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[0.7rem] text-[#666666]">Sisa jam</span>
+                      <input
                         type="number"
                         min="0.1"
                         max="720"
@@ -1157,6 +1600,7 @@ export function BatchStockTable() {
                             ),
                           )
                         }
+                        className="border border-[#D5D5D5] px-2.5 py-2 text-[0.78rem] bg-white outline-none focus:border-[#E5A93B] tabular-nums"
                       />
                     </label>
                   </div>
@@ -1164,16 +1608,17 @@ export function BatchStockTable() {
               ))}
             </div>
 
-            <Button
-              variant="outline"
+            <button
+              type="button"
               onClick={() => setDrafts((rows) => [...rows, blankRow()])}
+              className="self-start border border-[#D5D5D5] bg-white hover:border-[#222222] text-[#222222] text-[0.74rem] font-semibold px-3.5 py-2 rounded-[2px] cursor-pointer focus:outline-none"
             >
               + Tambah produk lain
-            </Button>
+            </button>
 
             {modalNotice ? (
               <p
-                className="rounded-lg border border-danger/30 bg-[#FBE3E3] px-3 py-2 text-xs font-medium text-danger"
+                className="border-l-[3px] border-l-[#D91E26] bg-[#FDF2F2] px-3 py-2 text-[0.74rem] font-medium text-[#D91E26]"
                 role="alert"
               >
                 {modalNotice}
@@ -1181,24 +1626,33 @@ export function BatchStockTable() {
             ) : null}
           </form>
         ) : (
-          <div className="space-y-3 text-sm text-ink-muted">
-            <p>
-              Pilih file .xlsx sesuai template RuteSegar. Jumlah baris valid
-              akan diperiksa terlebih dahulu sebelum Anda konfirmasi simpan.
+          <div className="flex flex-col gap-3">
+            <p className="m-0 text-[0.76rem] text-[#666666] leading-relaxed">
+              Unduh template resmi Excel, isi stok harianmu, lalu pilih file `.xlsx`. Jumlah baris valid akan diperiksa sebelum konfirmasi simpan.
             </p>
-            <div>
-              <a
-                className="text-xs font-semibold text-accent-hover underline"
-                href="/api/batches/template"
+            <label className="border border-dashed border-[#D5D5D5] bg-[#F9F9F9] hover:border-[#E5A93B] py-8 px-4 text-center cursor-pointer transition-colors flex flex-col items-center gap-1.5">
+              <svg
+                width="26"
+                height="26"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#E5A93B"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                Unduh template Excel
-              </a>
-            </div>
-            <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border-warm bg-wheat/40 p-5 text-center cursor-pointer">
-              <span className="text-sm font-semibold text-ink">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span className="text-[0.82rem] font-semibold text-[#222222]">
                 {previewingExcel
                   ? "Memeriksa jumlah baris file Excel..."
-                  : "Pilih file Excel (.xlsx)"}
+                  : "Klik untuk memilih file Excel (.xlsx)"}
+              </span>
+              <span className="text-[0.71rem] text-[#888888]">
+                Mendukung file .xlsx sesuai template RuteSegar
               </span>
               <input
                 type="file"
@@ -1209,12 +1663,22 @@ export function BatchStockTable() {
                   event.target.value = "";
                   void handleSelectExcel(chosen);
                 }}
-                className="max-w-full text-xs text-ink-muted"
+                className="hidden"
               />
             </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[0.74rem]">
+              <a
+                className="text-[#CE9124] hover:text-[#222222] font-semibold uppercase tracking-[0.04em]"
+                href="/api/batches/template"
+                download="Template_Stok_RuteSegar.xlsx"
+              >
+                Unduh template Excel (.xlsx)
+              </a>
+              <span className="text-[#888888]">Format: .xlsx</span>
+            </div>
             {modalNotice ? (
               <p
-                className="rounded-lg border border-danger/30 bg-[#FBE3E3] px-3 py-2 text-xs font-medium text-danger"
+                className="border-l-[3px] border-l-[#D91E26] bg-[#FDF2F2] px-3 py-2 text-[0.74rem] font-medium text-[#D91E26]"
                 role="alert"
               >
                 {modalNotice}
@@ -1233,63 +1697,82 @@ export function BatchStockTable() {
         description={editingBatch?.product.sku_name}
         footer={
           <>
-            <Button
-              variant="outline"
+            <button
+              type="button"
               onClick={() => setModal(null)}
               disabled={saving}
+              className="border border-[#D5D5D5] bg-white text-[#333333] hover:border-[#222222] disabled:opacity-50 text-[0.76rem] font-medium px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
             >
               Batal
-            </Button>
-            <Button
+            </button>
+            <button
               type="submit"
               form="form-edit-batch"
-              variant="primary"
               disabled={saving}
+              className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-60 text-white text-[0.78rem] font-semibold px-5 py-2 rounded-[2px] cursor-pointer focus:outline-none"
             >
-              {saving ? "Menyimpan..." : "Simpan"}
-            </Button>
+              {saving ? "Menyimpan..." : "Simpan perubahan"}
+            </button>
           </>
         }
       >
         <form
           id="form-edit-batch"
-          className="space-y-3"
+          className="flex flex-col gap-3"
           onSubmit={saveEditedBatch}
         >
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-ink">
-                Jumlah stok
+          <label className="flex flex-col gap-1 text-[0.73rem] font-semibold text-[#333333]">
+            <span>Jumlah tersisa (pcs)</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              required
+              value={editQuantity}
+              onChange={(event) => setEditQuantity(event.target.value)}
+              className="border border-[#D5D5D5] px-2.5 py-[9px] text-[0.84rem] font-normal bg-white outline-none focus:border-[#E5A93B] tabular-nums"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-[0.73rem] font-semibold text-[#333333]">
+            <span>Perkiraan sisa waktu layak jual (jam)</span>
+            <input
+              type="number"
+              step="0.1"
+              required
+              value={editHours}
+              onChange={(event) => setEditHours(event.target.value)}
+              className="border border-[#D5D5D5] px-2.5 py-[9px] text-[0.84rem] font-normal bg-white outline-none focus:border-[#E5A93B] tabular-nums"
+            />
+          </label>
+          <div className="bg-[#F9F9F9] border border-[#EAEAEA] p-3 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between text-[0.76rem]">
+              <span className="text-[#666666] font-medium">Status otomatis</span>
+              <span
+                className={`inline-block text-[0.66rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${
+                  STATUS_BADGE_FLAT[getRiskStatus(Number(editHours) || 0)]
+                }`}
+              >
+                {STATUS_LABEL_FLAT[getRiskStatus(Number(editHours) || 0)]}
               </span>
-              <Input
-                type="number"
-                min="0"
-                step="1"
-                required
-                value={editQuantity}
-                onChange={(event) => setEditQuantity(event.target.value)}
-              />
-            </label>
-            <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-ink">Sisa jam</span>
-              <Input
-                type="number"
-                step="0.1"
-                required
-                value={editHours}
-                onChange={(event) => setEditHours(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-border-warm bg-wheat/55 px-3 py-2.5 text-xs">
-            <span className="text-ink-muted">Pratinjau status</span>
-            <Badge variant={STATUS_BADGE[getRiskStatus(Number(editHours) || 0)]}>
-              {getRiskStatus(Number(editHours) || 0)}
-            </Badge>
+            </div>
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#EAEAEA] text-[0.69rem] text-center">
+              <div>
+                <div className="font-semibold text-[#222222]">&gt; 48 jam</div>
+                <div className="text-[#2E6A3B] font-medium">Aman</div>
+              </div>
+              <div>
+                <div className="font-semibold text-[#222222]">25 - 48 jam</div>
+                <div className="text-[#A06512] font-medium">Waspada</div>
+              </div>
+              <div>
+                <div className="font-semibold text-[#222222]">1 - 24 jam</div>
+                <div className="text-[#D91E26] font-medium">Segera Jual</div>
+              </div>
+            </div>
           </div>
           {modalNotice ? (
             <p
-              className="rounded-lg border border-danger/30 bg-[#FBE3E3] px-3 py-2 text-xs font-medium text-danger"
+              className="border-l-[3px] border-l-[#D91E26] bg-[#FDF2F2] px-3 py-2 text-[0.74rem] font-medium text-[#D91E26]"
               role="alert"
             >
               {modalNotice}

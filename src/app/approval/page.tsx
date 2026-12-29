@@ -1,19 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ProductImageCarousel } from "@/components/ProductImageCarousel";
 import { SiteChrome } from "@/components/SiteChrome";
-import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog, type LossWarningInfo } from "@/components/ui/ConfirmDialog";
-import { Textarea } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import {
-  formatRemainingHours,
+  formatCountdown,
   formatRupiah,
+  getProductImage,
   roundToHundred,
 } from "@/lib/format";
-import type { AiStatus, ProposalStatus, ProposalWithDetails } from "@/lib/types";
+import type { AiStatus, ProposalWithDetails } from "@/lib/types";
 
 type FilterTab = "all" | "pending" | "live" | "done";
 
@@ -55,25 +55,6 @@ type PendingProposalConfirm =
     }
   | null;
 
-function statusBadgeInfo(
-  status: ProposalStatus,
-  isLive: boolean,
-): { label: string; variant: BadgeVariant } {
-  if (isLive) {
-    return { label: "Sedang Tayang", variant: "safe" };
-  }
-  switch (status) {
-    case "approved":
-      return { label: "Disetujui", variant: "safe" };
-    case "donated":
-      return { label: "Dialihkan ke Donasi", variant: "warning" };
-    case "rejected":
-      return { label: "Ditolak", variant: "danger" };
-    default:
-      return { label: "Menunggu Persetujuan", variant: "neutral" };
-  }
-}
-
 export default function ApprovalPage() {
   const [proposals, setProposals] = useState<ProposalWithDetails[]>([]);
   const [publishedIds, setPublishedIds] = useState<Set<string>>(new Set());
@@ -83,6 +64,15 @@ export default function ApprovalPage() {
   const [trace, setTrace] = useState<string[]>([]);
   const [lastUsedAI, setLastUsedAI] = useState<boolean | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [page, setPage] = useState(1);
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  const PAGE_SIZE = 6;
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -305,31 +295,59 @@ export default function ApprovalPage() {
     }
   };
 
+  const isProposalExpired = useCallback(
+    (item: ProposalWithDetails) => {
+      if (item.qty <= 0) return true;
+      if (nowMs !== null) {
+        const ts = Date.parse(item.expiry_at);
+        if (!Number.isNaN(ts)) return ts <= nowMs;
+      }
+      return item.sisa_jam <= 0;
+    },
+    [nowMs],
+  );
+
   const counts = useMemo(() => {
     let pending = 0;
     let live = 0;
     let done = 0;
     for (const item of proposals) {
-      if (publishedIds.has(item.id)) {
+      const expired = isProposalExpired(item);
+      if (publishedIds.has(item.id) && !expired) {
         live += 1;
-      } else if (item.status === "pending") {
+      } else if (item.status === "pending" && !expired) {
         pending += 1;
       } else {
         done += 1;
       }
     }
     return { all: proposals.length, pending, live, done };
-  }, [proposals, publishedIds]);
+  }, [proposals, publishedIds, isProposalExpired]);
 
   const filteredProposals = useMemo(() => {
     return proposals.filter((item) => {
-      const isLive = publishedIds.has(item.id);
-      if (activeTab === "pending") return item.status === "pending" && !isLive;
+      const expired = isProposalExpired(item);
+      const isLive = publishedIds.has(item.id) && !expired;
+      if (activeTab === "pending") return item.status === "pending" && !isLive && !expired;
       if (activeTab === "live") return isLive;
-      if (activeTab === "done") return item.status !== "pending" && !isLive;
+      if (activeTab === "done") return (item.status !== "pending" && !isLive) || expired;
       return true;
     });
-  }, [proposals, publishedIds, activeTab]);
+  }, [proposals, publishedIds, activeTab, isProposalExpired]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProposals.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleProposals = filteredProposals.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  );
+
+  const goToPage = (next: number) => {
+    setPage(next);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
   const engineLabel =
     lastUsedAI === true
@@ -403,41 +421,46 @@ export default function ApprovalPage() {
 
   return (
     <SiteChrome>
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6 md:py-8 space-y-6">
-        <PageHeader
-          eyebrow="Kendali Penuh Pemilik Toko"
-          title="Persetujuan Rekomendasi Promo"
-          description="Periksa saran diskon satuan dan Paket Hemat untuk stok roti yang segera melewati batas simpan. Promo baru tayang setelah Anda menyetujuinya."
-          actions={
-            <div className="approval-actions">
-              <span className="inline-flex items-center justify-center px-4 rounded-lg border border-accent/40 bg-accent/20 text-sm font-semibold text-accent-hover">
-                {engineLabel}
-              </span>
-              <Button
-                variant="primary"
-                onClick={handleAnalyze}
-                disabled={isAnalyzing}
-              >
-                {isAnalyzing ? "Memeriksa Stok..." : "Buat Rekomendasi"}
-              </Button>
+      <section className="w-full bg-[#FFF4E8] border-b border-[#E8DCCB]">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 md:py-7 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="text-[0.78rem] font-medium text-[#8E7462] tracking-[0.03em] mb-1">
+              Tinjauan pemilik toko
             </div>
-          }
-        />
+            <h1 className="m-0 mb-1 text-[1.7rem] font-bold text-[#222222] tracking-[-0.02em]">
+              Persetujuan promo
+            </h1>
+            <p className="m-0 text-[0.76rem] text-[#666666] leading-relaxed">
+              Periksa saran diskon satuan dan Paket Hemat untuk stok roti yang segera melewati batas simpan. Promo baru tayang setelah Anda menyetujuinya.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={isAnalyzing}
+            onClick={() => void handleAnalyze()}
+            className="shrink-0 self-start sm:self-end bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-65 text-white text-[0.78rem] font-semibold tracking-[0.03em] px-[22px] py-[11px] rounded-[2px] cursor-pointer focus:outline-none whitespace-nowrap"
+          >
+            {isAnalyzing ? "Memperbarui..." : "Perbarui rekomendasi"}
+          </button>
+        </div>
+      </section>
+
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6 md:py-8 space-y-6">
 
         {notice ? (
           <div
             role={notice.type === "error" ? "alert" : "status"}
-            className={`rounded-xl border px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 ${
+            className={`border-l-[3px] px-4 py-3 text-[0.8rem] font-medium flex items-center justify-between gap-3 ${
               notice.type === "success"
-                ? "bg-safe-bg border-safe/30 text-safe"
-                : "bg-[#FBE3E3] border-danger/30 text-danger"
+                ? "bg-[#F1F7F2] border-l-[#2E6A3B] text-[#2E6A3B]"
+                : "bg-[#FDF2F2] border-l-[#D91E26] text-[#D91E26]"
             }`}
           >
             <span>{notice.text}</span>
             <button
               type="button"
               onClick={() => setNotice(null)}
-              className="text-xs font-semibold underline cursor-pointer shrink-0"
+              className="text-xs font-semibold underline cursor-pointer shrink-0 focus:outline-none"
             >
               Tutup
             </button>
@@ -445,33 +468,33 @@ export default function ApprovalPage() {
         ) : null}
 
         <section
-          className="grid grid-cols-2 gap-3 lg:grid-cols-4 md:gap-4"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
           aria-label="Ringkasan usulan promo"
         >
-          <Card>
-            <p className="text-xs font-medium text-ink-muted">Total Usulan</p>
-            <p className="mt-2 text-2xl font-bold text-ink tabular-nums">
+          <div className="bg-white border border-[#E8DCCB] px-4 py-3.5 rounded-[2px]">
+            <div className="text-[0.72rem] text-[#666666]">Total Usulan</div>
+            <div className="text-[1.4rem] font-bold text-[#222222] tabular-nums mt-0.5 leading-tight">
               {counts.all}
-            </p>
-          </Card>
-          <Card>
-            <p className="text-xs font-medium text-ink-muted">Menunggu</p>
-            <p className="mt-2 text-2xl font-bold text-ink tabular-nums">
+            </div>
+          </div>
+          <div className="bg-white border border-[#E8DCCB] px-4 py-3.5 rounded-[2px]">
+            <div className="text-[0.72rem] text-[#666666]">Menunggu</div>
+            <div className="text-[1.4rem] font-bold text-[#222222] tabular-nums mt-0.5 leading-tight">
               {counts.pending}
-            </p>
-          </Card>
-          <Card>
-            <p className="text-xs font-medium text-safe">Sedang Tayang</p>
-            <p className="mt-2 text-2xl font-bold text-safe tabular-nums">
+            </div>
+          </div>
+          <div className="bg-white border border-[#E8DCCB] px-4 py-3.5 rounded-[2px]">
+            <div className="text-[0.72rem] text-[#666666]">Sedang Tayang</div>
+            <div className="text-[1.4rem] font-bold text-[#2E6A3B] tabular-nums mt-0.5 leading-tight">
               {counts.live}
-            </p>
-          </Card>
-          <Card>
-            <p className="text-xs font-medium text-ink-muted">Selesai / Arsip</p>
-            <p className="mt-2 text-2xl font-bold text-ink tabular-nums">
+            </div>
+          </div>
+          <div className="bg-white border border-[#E8DCCB] px-4 py-3.5 rounded-[2px]">
+            <div className="text-[0.72rem] text-[#666666]">Selesai / Arsip</div>
+            <div className="text-[1.4rem] font-bold text-[#222222] tabular-nums mt-0.5 leading-tight">
               {counts.done}
-            </p>
-          </Card>
+            </div>
+          </div>
         </section>
 
         {trace.length > 0 ? (
@@ -497,268 +520,427 @@ export default function ApprovalPage() {
           </Card>
         ) : null}
 
-        <section className="flex flex-wrap items-center gap-2 border-b border-border-warm pb-4">
-          {(
-            [
-              { id: "all", label: `Semua (${counts.all})` },
-              { id: "pending", label: `Menunggu (${counts.pending})` },
-              { id: "live", label: `Sedang Tayang (${counts.live})` },
-              { id: "done", label: `Selesai (${counts.done})` },
-            ] as const
-          ).map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <Button
-                key={tab.id}
-                variant={active ? "primary" : "outline"}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.label}
-              </Button>
-            );
-          })}
+        {/* Clean Dropdown Filter (matching Next) */}
+        <section className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative inline-flex items-center">
+            <select
+              value={activeTab}
+              onChange={(e) => {
+                setActiveTab(e.target.value as FilterTab);
+                setPage(1);
+              }}
+              aria-label="Filter status usulan promo"
+              className="clean-select border border-[#D5D5D5] bg-white h-[36px] leading-[34px] py-0 pl-3.5 pr-9 min-w-[200px] text-[0.78rem] font-medium text-[#222222] outline-none focus:border-[#E5A93B] cursor-pointer rounded-[2px]"
+            >
+              <option value="all">Semua ({counts.all})</option>
+              <option value="pending">Menunggu ({counts.pending})</option>
+              <option value="live">Sedang Tayang ({counts.live})</option>
+              <option value="done">Selesai ({counts.done})</option>
+            </select>
+            <svg
+              className="pointer-events-none absolute right-2.5 text-[#666666]"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </div>
+          <span className="text-[0.74rem] text-[#666666] tabular-nums">
+            Menampilkan {filteredProposals.length} usulan
+          </span>
         </section>
 
         {loadError ? (
-          <Card variant="surface" className="border-danger/30 bg-[#FBE3E3]">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm text-danger">
-              <span>{loadError}</span>
-              <Button variant="danger" onClick={() => void loadProposals()}>
-                Coba lagi
-              </Button>
-            </div>
-          </Card>
+          <div className="border border-[#D91E26] bg-[#FDF2F2] px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-[0.82rem] text-[#D91E26]">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={() => void loadProposals()}
+              className="bg-[#D91E26] hover:bg-[#B81920] text-white text-[0.76rem] font-semibold px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
+            >
+              Coba lagi
+            </button>
+          </div>
         ) : isLoading ? (
-          <Card variant="surface">
-            <p className="py-4 text-center text-sm text-ink-muted" role="status">
-              Sedang memuat daftar usulan promo...
-            </p>
-          </Card>
+          <div className="bg-white border border-[#EAEAEA] py-12 text-center text-[0.82rem] text-[#666666]" role="status">
+            Sedang memuat daftar usulan promo...
+          </div>
         ) : filteredProposals.length === 0 ? (
-          <Card variant="surface">
-            <div className="py-4 text-center space-y-2">
-              <p className="text-lg font-semibold text-ink">
-                Belum ada usulan promo di bagian ini.
-              </p>
-              <p className="text-sm text-ink-muted">
-                Tekan tombol Buat Rekomendasi di kanan atas untuk memeriksa stok
-                yang perlu segera diselamatkan.
-              </p>
-            </div>
-          </Card>
+          <div className="bg-white border border-dashed border-[#D5D5D5] py-10 px-6 text-center space-y-2">
+            <p className="text-[1rem] font-semibold text-[#222222]">
+              Belum ada usulan promo di bagian ini.
+            </p>
+            <p className="text-[0.8rem] text-[#666666]">
+              Tekan tombol Buat Rekomendasi di kanan atas untuk memeriksa stok yang perlu segera diselamatkan.
+            </p>
+          </div>
         ) : (
           <section className="space-y-5">
-            {filteredProposals.map((proposal) => {
-              const isLive = publishedIds.has(proposal.id);
+            {visibleProposals.map((proposal) => {
+              const isExpired = isProposalExpired(proposal);
+              const isLive = publishedIds.has(proposal.id) && !isExpired;
+              const isPending = proposal.status === "pending" && !publishedIds.has(proposal.id);
+              const canEditPending = isPending && !isExpired;
               const isBusy = busyId === proposal.id;
-              const isExpired = proposal.sisa_jam <= 0 || proposal.qty <= 0;
 
               const draft = drafts[proposal.id] ?? {
                 discountPercent: Math.round(proposal.discount_percent),
                 promoCopy: proposal.promo_copy,
               };
 
-              const displayedDiscountPercent = isLive
-                ? Math.round(proposal.discount_percent)
-                : draft.discountPercent;
+              const displayedDiscountPercent = canEditPending
+                ? draft.discountPercent
+                : Math.round(proposal.discount_percent);
               const liveDiscountRatio = displayedDiscountPercent / 100;
-              const livePromoPrice = isLive
-                ? proposal.promo_price
-                : roundToHundred(
+              const livePromoPrice = canEditPending
+                ? roundToHundred(
                     proposal.normal_price_total * (1 - liveDiscountRatio),
-                  );
+                  )
+                : proposal.promo_price;
               const liveIsBelowModal = livePromoPrice < proposal.hpp_price_total;
               const liveTotalPromo = livePromoPrice * proposal.qty;
-              const liveTotalMargin = isLive
-                ? proposal.net_margin
-                : liveTotalPromo - proposal.total_hpp;
+              const liveTotalMargin = canEditPending
+                ? liveTotalPromo - proposal.total_hpp
+                : proposal.net_margin;
 
-              const statusBadge = statusBadgeInfo(proposal.status, isLive);
               const reasonText = reasons[proposal.id];
+              const itemNames =
+                proposal.is_bundle && proposal.bundle_items.length > 0
+                  ? proposal.bundle_items.map((it) => it.product.sku_name).join(" + ")
+                  : proposal.product.sku_name;
+              const itemImages =
+                proposal.is_bundle && proposal.bundle_items.length > 0
+                  ? proposal.bundle_items.map((it) => ({
+                      src: getProductImage(
+                        it.product.sku_name,
+                        it.product.category,
+                        it.product.image_url,
+                      ),
+                      alt: it.product.sku_name,
+                    }))
+                  : [
+                      {
+                        src: getProductImage(
+                          proposal.product.sku_name,
+                          proposal.product.category,
+                          proposal.product.image_url,
+                        ),
+                        alt: itemNames,
+                      },
+                    ];
+              const itemQtyText =
+                proposal.is_bundle && proposal.bundle_items.length > 0
+                  ? proposal.bundle_items
+                      .map((it) => `${it.product.sku_name} (${it.qty} pcs)`)
+                      .join(" + ")
+                  : `${proposal.product.sku_name} (${proposal.qty} pcs)`;
+              const countdown = formatCountdown(proposal.expiry_at, nowMs);
+
+              const minPct = 5;
+              const maxPct = 70;
+              const sliderVal = Math.min(maxPct, Math.max(minPct, displayedDiscountPercent));
+              const ratio = (sliderVal - minPct) / (maxPct - minPct);
+              const accentColor = liveIsBelowModal ? "#D91E26" : "#D98E32";
 
               return (
-                <Card
+                <article
                   key={proposal.id}
-                  variant="surface"
-                  className="!p-0 overflow-hidden"
+                  className={`border bg-white flex flex-col overflow-hidden ${
+                    canEditPending && liveIsBelowModal
+                      ? "border-[#D91E26]"
+                      : "border-[#D5D5D5]"
+                  }`}
                 >
-                  <div className="px-4 md:px-5 py-3.5 border-b border-border-warm bg-wheat/65 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={statusBadge.variant}>
-                        {statusBadge.label}
-                      </Badge>
-                      <Badge variant="accent">
+                  {/* Top status bar */}
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2.5 px-5 py-2.5 border-b ${
+                      canEditPending && liveIsBelowModal
+                        ? "bg-[#FDF2F2] border-[#F4CECE]"
+                        : "bg-[#F9F9F9] border-[#EAEAEA]"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2.5 text-[0.74rem]">
+                      <span className="font-semibold uppercase tracking-[0.05em] text-[#8E7462]">
                         {proposal.is_bundle
-                          ? "Paket Hemat 2 Produk"
+                          ? `Paket Hemat ${proposal.bundle_items.length} Produk`
                           : "Diskon Satuan"}
-                      </Badge>
-                      <Badge variant={liveIsBelowModal ? "danger" : "safe"}>
-                        {liveIsBelowModal ? "Di Bawah HPP" : "Harga Aman"}
-                      </Badge>
+                      </span>
+                      <span className="text-[#D5D5D5]" aria-hidden="true">|</span>
+                      {proposal.status === "donated" ? (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#A06512]">
+                          <span className="w-2 h-2 rounded-full bg-[#E5A93B] shrink-0" aria-hidden="true" />
+                          <span>Dialihkan ke Donasi</span>
+                        </span>
+                      ) : proposal.status === "rejected" ? (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#666666]">
+                          <span className="w-2 h-2 rounded-full bg-[#888888] shrink-0" aria-hidden="true" />
+                          <span>Ditolak</span>
+                        </span>
+                      ) : isExpired ? (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#5C4738]">
+                          <span className="w-2 h-2 rounded-full bg-[#8C7D70] shrink-0" aria-hidden="true" />
+                          <span>Kedaluwarsa</span>
+                        </span>
+                      ) : isLive ? (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#2E6A3B]">
+                          <span className="w-2 h-2 rounded-full bg-[#2E6A3B] shrink-0" aria-hidden="true" />
+                          <span>Sedang Tayang</span>
+                        </span>
+                      ) : liveIsBelowModal ? (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#D91E26]">
+                          <span className="w-2 h-2 rounded-full bg-[#D91E26] shrink-0" aria-hidden="true" />
+                          <span>Di Bawah Modal</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#2E6A3B]">
+                          <span className="w-2 h-2 rounded-full bg-[#2E6A3B] shrink-0" aria-hidden="true" />
+                          <span>Harga Aman</span>
+                        </span>
+                      )}
                     </div>
 
-                    <p className="text-xs font-semibold text-ink-muted tabular-nums">
-                      Sisa waktu simpan:{" "}
-                      <span
-                        className={
-                          isExpired
-                            ? "text-danger font-bold"
-                            : "text-ink font-bold"
-                        }
+                    <div
+                      className={`inline-flex items-center gap-1.5 text-[0.76rem] font-semibold tabular-nums ${
+                        countdown.urgent ? "text-[#D91E26]" : "text-[#222222]"
+                      }`}
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
                       >
-                        {isExpired
-                          ? "Sudah lewat batas"
-                          : formatRemainingHours(proposal.sisa_jam)}
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                      </svg>
+                      <span>
+                        {isExpired || countdown.expired
+                          ? "Kedaluwarsa (00:00:00)"
+                          : `Sisa waktu simpan: ${countdown.text}`}
                       </span>
-                    </p>
+                    </div>
                   </div>
 
-                  <div className="p-4 md:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-                    <div className="lg:col-span-7 space-y-4">
+                  {/* Main content grid: Image Carousel | Details & Slider | WA Draft */}
+                  <div className="grid grid-cols-1 lg:grid-cols-[190px_minmax(0,1.35fr)_minmax(0,1fr)] gap-5 p-5 items-center">
+                    <ProductImageCarousel
+                      images={itemImages}
+                      className="aspect-square w-full bg-white border border-[#F2F2F2] self-start lg:self-center"
+                      imgClassName="object-cover"
+                    />
+
+                    <div className="flex flex-col gap-3.5 min-w-0">
                       <div>
-                        <h3 className="text-lg font-semibold text-ink">
-                          {proposal.title}
+                        <h3 className="m-0 text-[1.15rem] font-bold text-[#222222] leading-[1.3] tracking-[-0.01em]">
+                          {proposal.title || itemNames}
                         </h3>
-                        <p className="mt-1 text-sm text-ink-muted">
-                          {proposal.bundle_items
-                            .map(
-                              (it) => `${it.product.sku_name} (${it.qty} pcs)`,
-                            )
-                            .join(" + ")}
-                          {" · "}
-                          Jadwal tayang saran:{" "}
-                          <span className="font-semibold text-ink">
-                            {proposal.recommended_window}
-                          </span>
-                        </p>
+                        <div className="mt-1.5 text-[0.76rem] text-[#666666] leading-[1.55] space-y-0.5">
+                          <div className="text-[0.72rem] font-semibold text-[#222222]">
+                            Deskripsi:
+                          </div>
+                          <div>{itemQtyText}</div>
+                          <div>
+                            Jadwal tayang saran:{" "}
+                            <strong className="text-[#222222] font-semibold">
+                              {proposal.recommended_window}
+                            </strong>
+                          </div>
+                        </div>
                       </div>
 
                       {reasonText ? (
-                        <div className="rounded-lg border-l-4 border-accent bg-wheat/45 px-3.5 py-2.5 text-sm text-ink">
+                        <div className="border-l-[3px] border-l-[#E5A93B] bg-[#FAF6F0] px-3 py-2 text-[0.74rem] text-[#333333]">
                           <span className="font-semibold">Alasan saran: </span>
                           {reasonText}
                         </div>
                       ) : null}
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="rounded-xl border border-border-warm bg-cream p-3">
-                          <p className="text-xs text-ink-muted">Harga Normal</p>
-                          <p className="mt-1 text-sm font-bold text-ink tabular-nums">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div className="bg-[#FAF6F0] px-3 py-2.5">
+                          <div className="text-[0.68rem] text-[#666666]">
+                            Harga Normal
+                          </div>
+                          <div className="text-[0.95rem] font-bold text-[#222222] tabular-nums mt-0.5">
                             {formatRupiah(proposal.normal_price_total)}
-                          </p>
+                          </div>
                         </div>
-                        <div className="rounded-xl border border-border-warm bg-cream p-3">
-                          <p className="text-xs text-ink-muted">Batas HPP</p>
-                          <p className="mt-1 text-sm font-bold text-ink tabular-nums">
+                        <div className="bg-[#FAF6F0] px-3 py-2.5">
+                          <div className="text-[0.68rem] text-[#666666]">
+                            {proposal.is_bundle ? "Modal Paket" : "Modal / pcs"}
+                          </div>
+                          <div className="text-[0.95rem] font-bold text-[#222222] tabular-nums mt-0.5">
                             {formatRupiah(proposal.hpp_price_total)}
-                          </p>
+                          </div>
                         </div>
-                        <div className="rounded-xl border border-border-warm bg-cream p-3">
-                          <p className="text-xs text-ink-muted">Harga Promo</p>
-                          <p
-                            className={`mt-1 text-sm font-bold tabular-nums ${
-                              liveIsBelowModal ? "text-danger" : "text-safe"
+                        <div className="bg-[#FAF6F0] px-3 py-2.5">
+                          <div className="text-[0.68rem] text-[#666666]">
+                            Harga Promo
+                          </div>
+                          <div
+                            className={`text-[0.95rem] font-bold tabular-nums mt-0.5 ${
+                              liveIsBelowModal ? "text-[#D91E26]" : "text-[#2E6A3B]"
                             }`}
                           >
                             {formatRupiah(livePromoPrice)}
-                          </p>
+                          </div>
                         </div>
-                        <div className="rounded-xl border border-border-warm bg-cream p-3">
-                          <p className="text-xs text-ink-muted">
+                        <div className="bg-[#FAF6F0] px-3 py-2.5">
+                          <div className="text-[0.68rem] text-[#666666]">
                             Selisih Total
-                          </p>
-                          <p
-                            className={`mt-1 text-sm font-bold tabular-nums ${
-                              liveTotalMargin < 0 ? "text-danger" : "text-safe"
+                          </div>
+                          <div
+                            className={`text-[0.95rem] font-bold tabular-nums mt-0.5 ${
+                              liveTotalMargin < 0 ? "text-[#D91E26]" : "text-[#2E6A3B]"
                             }`}
                           >
                             {liveTotalMargin >= 0 ? "+" : ""}
                             {formatRupiah(liveTotalMargin)}
-                          </p>
+                          </div>
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-border-warm bg-cream p-4 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          {isLive ? (
-                            <span className="text-xs font-semibold text-ink">
-                              Diskon tayang
-                            </span>
-                          ) : (
-                            <label
-                              htmlFor={`discount-${proposal.id}`}
-                              className="text-xs font-semibold text-ink"
-                            >
-                              Atur Besaran Diskon
-                            </label>
-                          )}
-                          <span className="text-sm font-bold tabular-nums text-ink">
+                      <div className="bg-[#FAF6F0] px-4 py-3 flex flex-col gap-2">
+                        <div className="flex items-baseline justify-between text-[0.78rem]">
+                          <span className="font-semibold text-[#222222]">
+                            Atur Besaran Diskon
+                          </span>
+                          <span
+                            className={`text-[0.95rem] font-bold tabular-nums ${
+                              liveIsBelowModal ? "text-[#D91E26]" : "text-[#222222]"
+                            }`}
+                          >
                             {displayedDiscountPercent}%
                           </span>
                         </div>
-                        {!isLive ? (
-                          <>
-                            <input
-                              id={`discount-${proposal.id}`}
-                              type="range"
-                              min={0}
-                              max={65}
-                              step={1}
-                              value={draft.discountPercent}
-                              onChange={(e) => {
-                                const val = Number(e.target.value);
-                                setDrafts((prev) => ({
-                                  ...prev,
-                                  [proposal.id]: {
-                                    ...draft,
-                                    discountPercent: val,
-                                  },
-                                }));
+                        <div
+                          className={`relative h-[22px] flex items-center ${
+                            !canEditPending ? "opacity-60" : ""
+                          }`}
+                        >
+                          <div className="w-full h-[8px] rounded-full bg-[#3B3B3B] overflow-hidden">
+                            <div
+                              className="h-full"
+                              style={{
+                                width: `calc(${ratio} * (100% - 18px) + 9px)`,
+                                backgroundColor: accentColor,
                               }}
-                              className="w-full accent-accent cursor-pointer"
                             />
-                            <div className="flex items-center justify-between text-xs text-ink-muted tabular-nums">
-                              <span>0%</span>
-                              <span>
-                                Batas aman sekitar {proposal.break_even_pct}%
-                              </span>
-                              <span>65%</span>
-                            </div>
-                          </>
-                        ) : null}
-                        {liveIsBelowModal ? (
-                          <p className="text-xs font-semibold text-danger">
-                            Perhatian: Harga promo saat ini berada di bawah HPP
-                            (rugi {formatRupiah(Math.abs(liveTotalMargin))}).
-                            Tekan Sesuaikan harga aman untuk mengembalikan ke
-                            batas aman.
-                          </p>
-                        ) : null}
+                          </div>
+                          <div
+                            className="absolute top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full pointer-events-none"
+                            style={{
+                              left: `calc(${ratio} * (100% - 18px))`,
+                              backgroundColor: accentColor,
+                            }}
+                          />
+                          <input
+                            type="range"
+                            min={minPct}
+                            max={maxPct}
+                            step={1}
+                            value={sliderVal}
+                            disabled={!canEditPending}
+                            aria-label="Atur besaran diskon"
+                            className="absolute inset-0 w-full h-full opacity-0 m-0 cursor-pointer disabled:cursor-not-allowed"
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setDrafts((prev) => ({
+                                ...prev,
+                                [proposal.id]: {
+                                  ...draft,
+                                  discountPercent: val,
+                                },
+                              }));
+                            }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[0.7rem] text-[#666666] tabular-nums">
+                          <span>{minPct}%</span>
+                          <span>
+                            Batas aman sekitar {proposal.break_even_pct}%
+                          </span>
+                          <span>{maxPct}%</span>
+                        </div>
                       </div>
+
+                      {liveIsBelowModal && (
+                        <div className="px-3 py-2 text-[0.74rem] font-medium border-l-[3px] border-l-[#D91E26] bg-[#FDF2F2] text-[#D91E26]">
+                          Perhatian: harga {formatRupiah(livePromoPrice)} berada di bawah modal {formatRupiah(proposal.hpp_price_total)} (rugi {formatRupiah(Math.abs(liveTotalMargin))}). Tekan Sesuaikan harga aman untuk kembali ke batas aman.
+                        </div>
+                      )}
                     </div>
 
-                    <div className="lg:col-span-5 flex flex-col gap-2">
+                    {/* Right: Editable WhatsApp Draft */}
+                    <div className="flex flex-col gap-2 min-w-0 lg:border-l lg:border-[#F0DFC8] lg:pl-5">
                       <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor={`copy-${proposal.id}`}
-                          className="text-xs font-semibold text-ink"
-                        >
+                        <strong className="text-[0.78rem] font-semibold text-[#222222]">
                           Draf Pesan WhatsApp (Bisa Diedit)
-                        </label>
-                        <Button
-                          variant="outline"
-                          onClick={() =>
-                            handleCopyText(proposal.id, draft.promoCopy)
-                          }
-                        >
-                          {copiedId === proposal.id
-                            ? "Tersalin!"
-                            : "Salin Pesan"}
-                        </Button>
+                        </strong>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {canEditPending &&
+                            draft.promoCopy !== proposal.promo_copy && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [proposal.id]: {
+                                      ...draft,
+                                      promoCopy: proposal.promo_copy,
+                                    },
+                                  }))
+                                }
+                                className="text-[0.7rem] font-medium text-[#666666] hover:text-[#222222] cursor-pointer focus:outline-none"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyText(proposal.id, draft.promoCopy)
+                            }
+                            className="inline-flex items-center gap-1.5 border border-[#D5D5D5] bg-white hover:border-[#E5A93B] text-[#222222] text-[0.73rem] font-semibold px-3 py-1.5 rounded-[2px] cursor-pointer focus:outline-none"
+                          >
+                            {copiedId === proposal.id ? (
+                              <>
+                                <svg
+                                  width="13"
+                                  height="13"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="#2E6A3B"
+                                  strokeWidth="2.2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <polyline points="20 6 9 17 4 12" />
+                                </svg>
+                                <span className="text-[#2E6A3B]">Tersalin</span>
+                              </>
+                            ) : (
+                              <span>Salin Pesan</span>
+                            )}
+                          </button>
+                        </div>
                       </div>
-                      <Textarea
-                        id={`copy-${proposal.id}`}
-                        rows={7}
+                      <textarea
+                        rows={5}
+                        spellCheck={false}
+                        readOnly={!canEditPending}
                         value={draft.promoCopy}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -770,132 +952,203 @@ export default function ApprovalPage() {
                             },
                           }));
                         }}
-                        className="flex-1 leading-relaxed"
+                        aria-label={`Edit pesan promo ${itemNames}`}
+                        className={`flex-1 w-full min-h-[128px] border border-[#E6D4BC] px-3 py-2.5 text-[0.78rem] leading-[1.6] text-[#333333] outline-none focus:border-[#E5A93B] resize-y rounded-[2px] ${
+                          canEditPending ? "bg-white" : "bg-[#FAF6F0]"
+                        }`}
                       />
-                      <p className="text-xs text-ink-muted">
-                        Pesan tidak dikirim otomatis. Salin lalu bagikan ke
-                        pelanggan atau grup WhatsApp toko Anda.
+                      <p className="m-0 text-[0.7rem] text-[#666666] leading-[1.45]">
+                        Pesan tidak dikirim otomatis. Salin lalu bagikan ke pelanggan atau grup WhatsApp toko Anda.
                       </p>
                     </div>
                   </div>
 
-                  <div className="px-4 md:px-5 py-3.5 border-t border-border-warm bg-wheat/45 flex flex-wrap items-center gap-2.5">
-                    {isLive ? (
-                      <>
-                        <p className="text-xs font-medium text-safe">
-                          Promo ini sedang tayang di katalog pelanggan.
-                        </p>
-                        <Button
-                          variant="danger"
-                          disabled={isBusy}
-                          title="Tarik promo dari katalog"
-                          className="sm:ml-auto"
-                          onClick={() =>
-                            setPendingConfirm({ kind: "unpublish", proposal })
-                          }
-                        >
-                          Tarik dari promo
-                        </Button>
-                      </>
-                    ) : proposal.status === "rejected" ? (
-                      <>
-                        <p className="text-xs font-medium text-ink-muted">
-                          Usulan ini telah ditolak. Anda bisa merancang ulang
-                          harga dan pesan promo untuk diajukan kembali.
-                        </p>
-                        <Button
-                          variant="primary"
-                          disabled={isBusy || isExpired}
-                          className="sm:ml-auto"
-                          onClick={() => handleReplan(proposal)}
-                        >
-                          {isBusy
-                            ? "Merancang ulang..."
-                            : "Rancang ulang & ajukan kembali"}
-                        </Button>
-                      </>
-                    ) : proposal.status !== "pending" ? (
-                      <p className="text-xs font-medium text-ink-muted">
-                        {proposal.status === "donated"
-                          ? "Stok dari usulan ini telah dialihkan ke donasi."
-                          : "Usulan ini sudah selesai diproses."}
-                      </p>
-                    ) : (
-                      <>
-                        <Button
-                          variant="primary"
-                          disabled={isBusy || isExpired}
-                          onClick={() =>
-                            setPendingConfirm({
-                              kind: "approve",
-                              proposal,
-                              draft,
-                              promoPrice: livePromoPrice,
-                              isBelowModal: liveIsBelowModal,
-                              perUnitLoss: Math.max(
-                                0,
-                                proposal.hpp_price_total - livePromoPrice,
-                              ),
-                              totalLoss: Math.max(
-                                0,
-                                proposal.total_hpp - liveTotalPromo,
-                              ),
-                            })
-                          }
-                        >
-                          Setujui &amp; tayangkan
-                        </Button>
-
-                        <Button
-                          variant="outline"
-                          disabled={isBusy || isExpired}
-                          onClick={() => handleReplan(proposal)}
-                        >
-                          Sesuaikan harga aman
-                        </Button>
-
-                        <Button
-                          variant="safe"
-                          disabled={isBusy || isExpired}
-                          onClick={() =>
-                            setPendingConfirm({
-                              kind: "donate",
-                              proposal,
-                              draft,
-                              promoPrice: livePromoPrice,
-                              isBelowModal: liveIsBelowModal,
-                              perUnitLoss: 0,
-                              totalLoss: 0,
-                            })
-                          }
-                        >
-                          Alihkan ke donasi
-                        </Button>
-
-                        <Button
-                          variant="outline"
-                          disabled={isBusy}
-                          className="text-danger hover:bg-[#FBE3E3] hover:border-danger/30"
-                          onClick={() =>
-                            setPendingConfirm({
-                              kind: "reject",
-                              proposal,
-                              draft,
-                              promoPrice: livePromoPrice,
-                              isBelowModal: liveIsBelowModal,
-                              perUnitLoss: 0,
-                              totalLoss: 0,
-                            })
-                          }
-                        >
-                          Tolak
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </Card>
+                  {/* Bottom Action Bar */}
+                  {isLive ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-[#F0DFC8] bg-[#FFF4E8]">
+                      <span className="text-[0.78rem] font-medium text-[#222222]">
+                        Promo ini sedang tayang di katalog pelanggan.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          setPendingConfirm({ kind: "unpublish", proposal })
+                        }
+                        className="bg-[#8E2424] hover:bg-[#731C1C] disabled:opacity-60 text-white text-[0.76rem] font-semibold px-5 py-2.5 rounded-[4px] cursor-pointer focus:outline-none"
+                      >
+                        Tarik dari promo
+                      </button>
+                    </div>
+                  ) : proposal.status === "approved" && isExpired ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-[#EAEAEA] bg-[#F7F3EE] text-[0.76rem] text-[#5C4738]">
+                      <span>
+                        Masa promo telah berakhir dan otomatis disembunyikan dari katalog pelanggan.
+                      </span>
+                    </div>
+                  ) : proposal.status === "rejected" ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-[#EAEAEA] bg-[#F9F9F9]">
+                      <span className="text-[0.76rem] font-medium text-[#666666]">
+                        Usulan ini telah ditolak. Anda bisa merancang ulang harga dan pesan promo untuk diajukan kembali.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy || isExpired}
+                        onClick={() => void handleReplan(proposal)}
+                        className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-50 text-white text-[0.76rem] font-semibold px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                      >
+                        {isBusy
+                          ? "Merancang ulang..."
+                          : "Rancang ulang & ajukan kembali"}
+                      </button>
+                    </div>
+                  ) : proposal.status !== "pending" ? (
+                    <div className="px-5 py-3 border-t border-[#EAEAEA] bg-[#F9F9F9] text-[0.76rem] text-[#666666]">
+                      {proposal.status === "donated"
+                        ? "Stok dari usulan ini telah dialihkan ke donasi."
+                        : "Usulan ini sudah selesai diproses."}
+                    </div>
+                  ) : isExpired ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-[#EAEAEA] bg-[#F7F3EE]">
+                      <span className="text-[0.76rem] font-medium text-[#5C4738]">
+                        Produk ini sudah melewati batas simpan sehingga tidak dapat ditayangkan atau didonasikan.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          setPendingConfirm({
+                            kind: "reject",
+                            proposal,
+                            draft,
+                            promoPrice: livePromoPrice,
+                            isBelowModal: liveIsBelowModal,
+                            perUnitLoss: 0,
+                            totalLoss: 0,
+                          })
+                        }
+                        className="border border-[#D91E26] bg-white hover:bg-[#D91E26] hover:text-white disabled:opacity-60 text-[#D91E26] text-[0.76rem] font-semibold px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none whitespace-nowrap"
+                      >
+                        Arsipkan / Tolak
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2 px-5 py-3.5 border-t border-[#EAEAEA] bg-[#FCFBF9]">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          setPendingConfirm({
+                            kind: "approve",
+                            proposal,
+                            draft,
+                            promoPrice: livePromoPrice,
+                            isBelowModal: liveIsBelowModal,
+                            perUnitLoss: Math.max(
+                              0,
+                              proposal.hpp_price_total - livePromoPrice,
+                            ),
+                            totalLoss: Math.max(
+                              0,
+                              proposal.total_hpp - liveTotalPromo,
+                            ),
+                          })
+                        }
+                        className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-60 text-white text-[0.78rem] font-semibold px-[22px] py-[10px] rounded-[2px] cursor-pointer focus:outline-none"
+                      >
+                        Setujui &amp; tayangkan
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleReplan(proposal)}
+                        className="bg-[#222222] hover:bg-black disabled:opacity-60 text-white text-[0.76rem] font-semibold px-[18px] py-[9px] rounded-[2px] cursor-pointer focus:outline-none"
+                      >
+                        {isBusy ? "Memproses..." : "Sesuaikan harga aman"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          setPendingConfirm({
+                            kind: "donate",
+                            proposal,
+                            draft,
+                            promoPrice: livePromoPrice,
+                            isBelowModal: liveIsBelowModal,
+                            perUnitLoss: 0,
+                            totalLoss: 0,
+                          })
+                        }
+                        className="border border-[#D5D5D5] bg-white hover:border-[#222222] disabled:opacity-60 text-[#333333] text-[0.76rem] font-medium px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                      >
+                        Alihkan ke donasi
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          setPendingConfirm({
+                            kind: "reject",
+                            proposal,
+                            draft,
+                            promoPrice: livePromoPrice,
+                            isBelowModal: liveIsBelowModal,
+                            perUnitLoss: 0,
+                            totalLoss: 0,
+                          })
+                        }
+                        className="border border-[#D91E26] bg-white hover:bg-[#D91E26] hover:text-white disabled:opacity-60 text-[#D91E26] text-[0.76rem] font-semibold px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                      >
+                        Tolak
+                      </button>
+                    </div>
+                  )}
+                </article>
               );
             })}
+
+            {filteredProposals.length > PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-[0.74rem] text-[#666666]">
+                <span className="tabular-nums">
+                  Halaman {safePage} dari {totalPages} ({filteredProposals.length} usulan)
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => goToPage(Math.max(1, safePage - 1))}
+                    className="h-[32px] px-3 border border-[#D5D5D5] bg-white text-[#222222] hover:border-[#222222] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none"
+                  >
+                    &lt;
+                  </button>
+                  {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                    (num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => goToPage(num)}
+                        className={`h-[32px] min-w-[32px] px-2 border text-[0.74rem] font-semibold tabular-nums cursor-pointer focus:outline-none ${
+                          num === safePage
+                            ? "bg-[#E5A93B] border-[#E5A93B] text-white"
+                            : "bg-white border-[#D5D5D5] text-[#222222] hover:border-[#E5A93B]"
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    ),
+                  )}
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => goToPage(Math.min(totalPages, safePage + 1))}
+                    className="h-[32px] px-3 border border-[#D5D5D5] bg-white text-[#222222] hover:border-[#222222] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none"
+                  >
+                    &gt;
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         )}
       </main>

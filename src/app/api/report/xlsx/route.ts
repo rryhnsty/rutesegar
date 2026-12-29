@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { getDashboardSummary } from "@/lib/db";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatExpiryCountdown } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -322,7 +322,7 @@ export async function GET(request: Request) {
       { width: 17 },
       { width: 18 },
       { width: 18 },
-      { width: 12 },
+      { width: 19 },
       { width: 15 },
     ];
     styleBanner(
@@ -341,7 +341,7 @@ export async function GET(request: Request) {
       "Harga Normal",
       "Total Modal",
       "Total Nilai Normal",
-      "Sisa Jam",
+      "Sisa Waktu",
       "Status",
     ];
     const hRow = wsStock.getRow(4);
@@ -355,6 +355,7 @@ export async function GET(request: Request) {
       c.alignment = { vertical: "middle", horizontal: i === 1 || i === 2 ? "left" : "center", indent: i === 1 || i === 2 ? 1 : 0, wrapText: true };
     });
 
+    const nowMs = Date.now();
     batches.forEach((b, idx) => {
       const r = 5 + idx;
       const row = wsStock.getRow(r);
@@ -369,7 +370,12 @@ export async function GET(request: Request) {
       row.getCell(6).value = b.product.normal_price;
       row.getCell(7).value = { formula: `D${r}*E${r}` };
       row.getCell(8).value = { formula: `D${r}*F${r}` };
-      row.getCell(9).value = b.sisa_jam;
+      const cd = formatExpiryCountdown(b.expiry_at, nowMs);
+      row.getCell(9).value = cd.expired
+        ? cd.expiredLabel
+        : cd.days > 0
+          ? `${cd.days} hari ${cd.clock}`
+          : cd.clock;
       row.getCell(10).value = STATUS_LABEL[b.status] ?? b.status;
 
       for (let col = 1; col <= 10; col++) {
@@ -388,7 +394,7 @@ export async function GET(request: Request) {
       row.getCell(6).numFmt = '"Rp "#,##0';
       row.getCell(7).numFmt = '"Rp "#,##0';
       row.getCell(8).numFmt = '"Rp "#,##0';
-      row.getCell(9).numFmt = "0.0";
+      row.getCell(9).numFmt = "@";
 
       const statusCell = row.getCell(10);
       if (b.status === "Aman") {

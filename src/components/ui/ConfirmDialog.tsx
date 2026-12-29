@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatRupiah } from "@/lib/format";
-import { Button, type ButtonVariant } from "./Button";
 import { Modal } from "./Modal";
 
 export interface LossWarningInfo {
@@ -53,8 +52,6 @@ export function ConfirmDialog({
   }, [open]);
 
   const activeError = localError ?? errorMessage;
-  const confirmVariant: ButtonVariant =
-    tone === "danger" ? "danger" : tone === "safe" ? "safe" : "primary";
 
   const handleConfirmClick = async () => {
     if (submitting) return;
@@ -71,46 +68,56 @@ export function ConfirmDialog({
     }
   };
 
+  const confirmBtnCls =
+    tone === "danger"
+      ? "bg-[#D91E26] hover:bg-[#B81920] text-white"
+      : tone === "safe"
+        ? "bg-[#2E6A3B] hover:bg-[#23542E] text-white"
+        : "bg-[#E5A93B] hover:bg-[#CE9124] text-white";
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       disableClose={submitting}
       role="alertdialog"
-      eyebrow="Konfirmasi tindakan"
       title={title}
       footer={
         <>
-          <Button
+          <button
             ref={cancelRef}
-            variant="outline"
+            type="button"
             onClick={onClose}
             disabled={submitting}
+            className="border border-[#D5D5D5] bg-white text-[#333333] hover:border-[#222222] disabled:opacity-50 text-[0.76rem] font-medium px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
           >
             {cancelLabel}
-          </Button>
-          <Button
-            variant={confirmVariant}
+          </button>
+          <button
+            type="button"
             onClick={() => void handleConfirmClick()}
             disabled={submitting}
+            className={`${confirmBtnCls} disabled:opacity-60 text-[0.78rem] font-semibold px-5 py-2 rounded-[2px] cursor-pointer focus:outline-none`}
           >
             {submitting ? "Memproses..." : confirmLabel}
-          </Button>
+          </button>
         </>
       }
     >
       <div className="space-y-3">
-        <p className="text-sm text-ink leading-relaxed">{description}</p>
+        <p className="m-0 text-[0.8rem] text-[#666666] leading-[1.6]">
+          {description}
+        </p>
 
         {lossWarning ? (
           <div
             role="alert"
-            className="rounded-lg border border-danger/35 bg-[#FBE3E3] p-3 text-sm text-danger space-y-1"
+            className="border-l-[3px] border-l-[#D91E26] bg-[#FDF2F2] p-3 text-[0.76rem] text-[#D91E26] space-y-1"
           >
             <p className="font-semibold">
               Peringatan: Harga promo berada di bawah HPP (rugi modal).
             </p>
-            <p className="text-xs tabular-nums">
+            <p className="text-[0.72rem] tabular-nums">
               {typeof lossWarning.perUnitLoss === "number" &&
               lossWarning.perUnitLoss > 0
                 ? `Rugi per unit: ${formatRupiah(lossWarning.perUnitLoss)}`
@@ -127,7 +134,7 @@ export function ConfirmDialog({
                 : null}
             </p>
             {lossWarning.detail ? (
-              <p className="text-xs">{lossWarning.detail}</p>
+              <p className="text-[0.72rem]">{lossWarning.detail}</p>
             ) : null}
           </div>
         ) : null}
@@ -135,7 +142,7 @@ export function ConfirmDialog({
         {activeError ? (
           <div
             role="alert"
-            className="rounded-lg border border-danger/35 bg-[#FBE3E3] p-3 text-xs font-medium text-danger"
+            className="border-l-[3px] border-l-[#D91E26] bg-[#FDF2F2] p-3 text-[0.74rem] font-medium text-[#D91E26]"
           >
             {activeError}
           </div>

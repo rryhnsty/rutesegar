@@ -97,23 +97,25 @@ export function ProductImageCarousel({
             </svg>
           </button>
 
-          <div className="absolute bottom-2.5 inset-x-0 flex items-center justify-center gap-1.5 pointer-events-none">
-            {images.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIndex(idx);
-                }}
-                aria-label={`Lihat foto ${idx + 1} dari ${count}`}
-                className={`pointer-events-auto h-1.5 rounded-full transition-all cursor-pointer focus:outline-none ${
-                  idx === safeIndex
-                    ? "w-4 bg-white shadow-sm"
-                    : "w-1.5 bg-white/60 hover:bg-white/90"
-                }`}
-              />
-            ))}
+          <div className="absolute bottom-2 inset-x-0 flex items-center justify-center pointer-events-none">
+            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#222222]/45 pointer-events-auto">
+              {images.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIndex(idx);
+                  }}
+                  aria-label={`Lihat foto ${idx + 1} dari ${count}`}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer focus:outline-none ${
+                    idx === safeIndex
+                      ? "w-4 bg-white"
+                      : "w-1.5 bg-white/60 hover:bg-white/90"
+                  }`}
+                />
+              ))}
+            </div>
           </div>
 
           <span className="absolute bottom-2 right-2.5 bg-ink/70 text-white text-[11px] font-semibold px-1.5 py-0.5 rounded tabular-nums pointer-events-none">

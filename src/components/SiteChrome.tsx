@@ -27,10 +27,21 @@ export function SiteHeader() {
         // silent fallback
       }
     })();
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search).get("q") ?? "";
+      setSearch(q);
+    }
     return () => {
       active = false;
     };
   }, [pathname]);
+
+  const handleSearchChange = (val: string) => {
+    setSearch(val);
+    if (pathname === "/") {
+      window.dispatchEvent(new CustomEvent("rutesegar:search", { detail: val }));
+    }
+  };
 
   const triggerHomeAction = (action: "product" | "stock") => {
     if (pathname === "/") {
@@ -47,7 +58,12 @@ export function SiteHeader() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const q = search.trim();
-    router.push(q ? `/?q=${encodeURIComponent(q)}` : "/");
+    if (pathname === "/") {
+      window.dispatchEvent(new CustomEvent("rutesegar:search", { detail: q }));
+      document.getElementById("stok-harian")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    router.push(q ? `/?q=${encodeURIComponent(q)}#stok-harian` : "/");
   };
 
   const navClass = (href: string) =>
@@ -230,7 +246,7 @@ export function SiteHeader() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Cari produk..."
                 aria-label="Cari produk"
                 className="flex-1 min-w-0 px-2.5 text-[0.75rem] text-[#333333] bg-transparent outline-none"
