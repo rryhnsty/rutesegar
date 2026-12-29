@@ -1182,11 +1182,7 @@ export function BatchStockTable() {
       </section>
 
       {/* Dark Mid-Page Strip (flush between cream body and white footer) */}
-      <section className="relative z-10 bg-[#2C211A] text-white mt-6 -mb-10">
-        <div className="max-w-[1160px] mx-auto px-5 min-h-[68px] flex items-center justify-center text-center text-[0.85rem] font-semibold tracking-[0.14em]">
-          <span>JAGA MODAL USAHA, SELAMATKAN STOK HARI INI</span>
-        </div>
-      </section>
+    
 
       <Modal
         open={modal === "product"}

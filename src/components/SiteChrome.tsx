@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+const primaryLinks = [
+  { href: "/", label: "Beranda" },
+  { href: "/approval", label: "Persetujuan" },
+  { href: "/promo", label: "Promo" },
+  { href: "/audit", label: "Riwayat" },
+];
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -10,6 +17,8 @@ export function SiteHeader() {
   const [search, setSearch] = useState("");
   const [pendingCount, setPendingCount] = useState(0);
   const [livePromoCount, setLivePromoCount] = useState(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -57,6 +66,7 @@ export function SiteHeader() {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    setMobileMenuOpen(false);
     const q = search.trim();
     if (pathname === "/") {
       window.dispatchEvent(new CustomEvent("rutesegar:search", { detail: q }));
@@ -67,16 +77,16 @@ export function SiteHeader() {
   };
 
   const navClass = (href: string) =>
-    `relative py-3.5 text-[0.75rem] font-semibold tracking-[0.05em] uppercase whitespace-nowrap inline-flex items-center gap-1.5 transition-colors focus:outline-none ${
+    `relative inline-flex min-h-[var(--action-button-height)] items-center gap-1.5 rounded-sm px-3 py-2 text-[0.75rem] font-semibold uppercase tracking-[0.05em] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#CE9124] md:rounded-none md:px-0 md:py-3.5 ${
       pathname === href
-        ? "text-[#E5A93B] after:content-[''] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#E5A93B]"
+        ? "bg-cream text-[#8A5300] md:bg-transparent md:text-[#E5A93B] md:after:content-[''] md:after:absolute md:after:inset-x-0 md:after:bottom-0 md:after:h-[2px] md:after:bg-[#E5A93B]"
         : "text-[#222222] hover:text-[#E5A93B]"
     }`;
 
   return (
     <>
       {/* Top Info Strip */}
-      <div className="bg-[#222222] text-[#F2F2F2] text-[0.72rem]">
+      <div className="hidden bg-[#222222] text-[#F2F2F2] text-[0.72rem] md:block">
         <div className="max-w-[1160px] mx-auto px-5 min-h-[34px] py-1 flex flex-wrap items-center justify-between gap-2.5">
           <div>
             Hemat stok harian &amp; kurangi makanan terbuang bersama RuteSegar
@@ -96,9 +106,17 @@ export function SiteHeader() {
       </div>
 
       {/* Two-Tier Header */}
-      <header className="bg-white">
-        <div className="max-w-[1160px] mx-auto px-5 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-4 min-h-[76px]">
-          <div className="hidden sm:flex items-center gap-2 text-[0.78rem] text-[#666666]">
+      <header
+        className="relative border-b border-[#EAEAEA] bg-white md:border-b-0"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && mobileMenuOpen && mobileMenuButton.current?.offsetWidth) {
+            setMobileMenuOpen(false);
+            mobileMenuButton.current.focus();
+          }
+        }}
+      >
+        <div className="max-w-[1160px] mx-auto grid min-h-14 grid-cols-[1fr_auto] items-center gap-4 px-3 md:min-h-[76px] md:grid-cols-[1fr_auto_1fr] md:px-5">
+          <div className="hidden md:flex items-center gap-2 text-[0.78rem] text-[#666666]">
             <svg
               width="16"
               height="16"
@@ -118,7 +136,8 @@ export function SiteHeader() {
 
           <Link
             href="/"
-            className="inline-flex flex-col items-center py-1 px-2 focus:outline-none"
+            onClick={() => setMobileMenuOpen(false)}
+            className="inline-flex flex-col items-center justify-self-start py-1 focus-visible:outline-2 focus-visible:outline-[#CE9124] md:justify-self-auto md:px-2"
             aria-label="RuteSegar Beranda"
           >
             <svg
@@ -144,7 +163,30 @@ export function SiteHeader() {
             </span>
           </Link>
 
-          <div className="flex items-center justify-end gap-2.5 sm:gap-3.5">
+          <button
+            ref={mobileMenuButton}
+            type="button"
+            aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="site-navigation"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="inline-flex size-[var(--action-button-height)] cursor-pointer items-center justify-center rounded-sm text-[#222222] hover:bg-cream focus-visible:outline-2 focus-visible:outline-[#CE9124] md:hidden"
+          >
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d={mobileMenuOpen ? "m6 6 12 12M18 6 6 18" : "M4 6h16M4 12h16M4 18h16"} />
+            </svg>
+          </button>
+
+          <div className="hidden md:flex items-center justify-end gap-3.5">
             <div className="hidden md:flex items-center gap-2 mr-1">
               <button
                 type="button"
@@ -213,29 +255,36 @@ export function SiteHeader() {
           </div>
         </div>
 
-        <div className="border-t border-b border-[#EAEAEA]">
-          <div className="max-w-[1160px] mx-auto px-5 min-h-[48px] flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-4 py-2 md:py-0">
+        <div
+          id="site-navigation"
+          className={`${mobileMenuOpen ? "block" : "hidden"} absolute inset-x-0 top-full z-20 border-b border-[#EAEAEA] bg-white shadow-md md:static md:block md:border-t md:shadow-none`}
+        >
+          <div className="max-w-[1160px] mx-auto flex min-h-[48px] flex-col justify-between gap-2 px-3 pt-2 pb-3 md:flex-row md:items-center md:gap-4 md:px-5 md:py-0">
             <nav
-              className="flex items-center gap-[22px] overflow-x-auto"
+              className="flex flex-col md:flex-row md:items-center md:gap-[22px] md:overflow-x-auto"
               aria-label="Menu utama"
             >
-              <Link href="/" className={navClass("/")}>
-                BERANDA
-              </Link>
-              <Link href="/approval" className={navClass("/approval")}>
-                PERSETUJUAN
-                {pendingCount > 0 && (
-                  <span className="bg-[#D91E26] text-white text-[0.56rem] font-bold px-1.5 py-[1px] leading-[1.3] tabular-nums">
-                    {pendingCount}
-                  </span>
-                )}
-              </Link>
-              <Link href="/promo" className={navClass("/promo")}>
-                PROMO
-              </Link>
-              <Link href="/audit" className={navClass("/audit")}>
-                RIWAYAT
-              </Link>
+              {primaryLinks.map(({ href, label }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={pathname === href ? "page" : undefined}
+                  className={navClass(href)}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {label}
+                  {href === "/approval" && pendingCount > 0 && (
+                    <span className="bg-[#D91E26] text-white text-[0.56rem] font-bold px-1.5 py-[1px] leading-[1.3] tabular-nums">
+                      {pendingCount}
+                    </span>
+                  )}
+                  {href === "/promo" && (
+                    <span className="bg-[#E5A93B] text-[#222222] text-[0.56rem] font-bold px-1.5 py-[1px] leading-[1.3] tabular-nums md:hidden">
+                      {livePromoCount}
+                    </span>
+                  )}
+                </Link>
+              ))}
             </nav>
 
             <form
