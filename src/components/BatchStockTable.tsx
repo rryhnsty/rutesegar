@@ -740,7 +740,7 @@ export function BatchStockTable() {
                   setTab("manual");
                   setModal("stock");
                 }}
-                className="bg-[#E5A93B] hover:bg-[#CE9124] text-white text-[0.76rem] font-semibold px-4 h-[34px] rounded-[2px] cursor-pointer focus:outline-none whitespace-nowrap"
+                className="bg-[#E5A93B] hover:bg-[#CE9124] text-white text-[0.76rem] font-semibold px-4 h-[36px] rounded-[2px] cursor-pointer focus:outline-none whitespace-nowrap inline-flex items-center justify-center"
               >
                 + Tambah stok
               </button>
@@ -984,7 +984,7 @@ export function BatchStockTable() {
                             <button
                               type="button"
                               onClick={() => openEditBatch(batch)}
-                              className="text-[0.72rem] font-semibold text-[#CE9124] hover:text-[#222222] px-1.5 py-0.5 cursor-pointer focus:outline-none"
+                              className="inline-flex items-center justify-center min-w-[46px] h-[28px] text-[0.72rem] font-semibold text-[#CE9124] hover:text-[#222222] px-1.5 rounded-[2px] cursor-pointer focus:outline-none"
                             >
                               Edit
                             </button>
@@ -997,7 +997,7 @@ export function BatchStockTable() {
                                     batch,
                                   })
                                 }
-                                className="text-[0.72rem] font-semibold text-[#666666] hover:text-[#222222] px-1.5 py-0.5 cursor-pointer focus:outline-none"
+                                className="inline-flex items-center justify-center min-w-[46px] h-[28px] text-[0.72rem] font-semibold text-[#666666] hover:text-[#222222] px-1.5 rounded-[2px] cursor-pointer focus:outline-none"
                               >
                                 Habis
                               </button>
@@ -1010,7 +1010,7 @@ export function BatchStockTable() {
                                   batch,
                                 })
                               }
-                              className="text-[0.72rem] font-semibold text-[#666666] hover:text-[#D91E26] px-1.5 py-0.5 cursor-pointer focus:outline-none"
+                              className="inline-flex items-center justify-center min-w-[46px] h-[28px] text-[0.72rem] font-semibold text-[#666666] hover:text-[#D91E26] px-1.5 rounded-[2px] cursor-pointer focus:outline-none"
                             >
                               Hapus
                             </button>
@@ -1053,7 +1053,7 @@ export function BatchStockTable() {
                           </div>
                         </div>
                         <span
-                          className={`inline-block text-[0.65rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${STATUS_BADGE_FLAT[batch.status]}`}
+                          className={`inline-block w-28 text-center whitespace-nowrap rounded-[2px] text-[0.65rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${STATUS_BADGE_FLAT[batch.status]}`}
                         >
                           {STATUS_LABEL_FLAT[batch.status]}
                         </span>
@@ -1748,7 +1748,7 @@ export function BatchStockTable() {
             <div className="flex items-center justify-between text-[0.76rem]">
               <span className="text-[#666666] font-medium">Status otomatis</span>
               <span
-                className={`inline-block text-[0.66rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${
+                className={`inline-block w-28 text-center whitespace-nowrap rounded-[2px] text-[0.65rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${
                   STATUS_BADGE_FLAT[getRiskStatus(Number(editHours) || 0)]
                 }`}
               >
