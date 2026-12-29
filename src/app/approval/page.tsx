@@ -438,7 +438,7 @@ export default function ApprovalPage() {
             type="button"
             disabled={isAnalyzing}
             onClick={() => void handleAnalyze()}
-            className="shrink-0 self-start sm:self-end bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-65 text-white text-[0.78rem] font-semibold tracking-[0.03em] px-[22px] py-[11px] rounded-[2px] cursor-pointer focus:outline-none whitespace-nowrap"
+            className="shrink-0 self-start sm:self-end bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-65 text-white text-[0.78rem] font-semibold tracking-[0.03em] px-[22px] h-[38px] rounded-[2px] cursor-pointer focus:outline-none whitespace-nowrap inline-flex items-center justify-center"
           >
             {isAnalyzing ? "Memperbarui..." : "Perbarui rekomendasi"}
           </button>
@@ -510,7 +510,7 @@ export default function ApprovalPage() {
             <ol className="p-4 md:p-5 space-y-2.5 text-sm text-ink">
               {trace.map((step, index) => (
                 <li key={`${index}-${step.slice(0, 12)}`} className="flex gap-3">
-                  <span className="shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-lg bg-wheat border border-border-warm text-xs font-bold tabular-nums">
+                  <span className="shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-[2px] bg-wheat border border-border-warm text-xs font-bold tabular-nums">
                     {index + 1}
                   </span>
                   <span className="leading-relaxed">{step}</span>
@@ -975,7 +975,7 @@ export default function ApprovalPage() {
                         onClick={() =>
                           setPendingConfirm({ kind: "unpublish", proposal })
                         }
-                        className="bg-[#8E2424] hover:bg-[#731C1C] disabled:opacity-60 text-white text-[0.76rem] font-semibold px-5 py-2.5 rounded-[4px] cursor-pointer focus:outline-none"
+                        className="bg-[#8E2424] hover:bg-[#731C1C] disabled:opacity-60 text-white text-[0.76rem] font-semibold px-4 h-[38px] rounded-[2px] cursor-pointer focus:outline-none inline-flex items-center justify-center whitespace-nowrap"
                       >
                         Tarik dari promo
                       </button>
@@ -995,7 +995,7 @@ export default function ApprovalPage() {
                         type="button"
                         disabled={isBusy || isExpired}
                         onClick={() => void handleReplan(proposal)}
-                        className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-50 text-white text-[0.76rem] font-semibold px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                        className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-50 text-white text-[0.76rem] font-semibold px-4 h-[38px] rounded-[2px] cursor-pointer focus:outline-none inline-flex items-center justify-center whitespace-nowrap"
                       >
                         {isBusy
                           ? "Merancang ulang..."
@@ -1027,7 +1027,7 @@ export default function ApprovalPage() {
                             totalLoss: 0,
                           })
                         }
-                        className="border border-[#D91E26] bg-white hover:bg-[#D91E26] hover:text-white disabled:opacity-60 text-[#D91E26] text-[0.76rem] font-semibold px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none whitespace-nowrap"
+                        className="border border-[#D91E26] bg-white hover:bg-[#D91E26] hover:text-white disabled:opacity-60 text-[#D91E26] text-[0.76rem] font-semibold px-4 h-[38px] rounded-[2px] cursor-pointer focus:outline-none inline-flex items-center justify-center whitespace-nowrap"
                       >
                         Arsipkan / Tolak
                       </button>
@@ -1054,7 +1054,7 @@ export default function ApprovalPage() {
                             ),
                           })
                         }
-                        className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-60 text-white text-[0.78rem] font-semibold px-[22px] py-[10px] rounded-[2px] cursor-pointer focus:outline-none"
+                        className="bg-[#E5A93B] hover:bg-[#CE9124] disabled:opacity-60 text-white text-[0.76rem] font-semibold px-4 h-[38px] rounded-[2px] cursor-pointer focus:outline-none inline-flex items-center justify-center whitespace-nowrap"
                       >
                         Setujui &amp; tayangkan
                       </button>
@@ -1062,7 +1062,7 @@ export default function ApprovalPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleReplan(proposal)}
-                        className="bg-[#222222] hover:bg-black disabled:opacity-60 text-white text-[0.76rem] font-semibold px-[18px] py-[9px] rounded-[2px] cursor-pointer focus:outline-none"
+                        className="bg-[#222222] hover:bg-black disabled:opacity-60 text-white text-[0.76rem] font-semibold px-4 h-[38px] rounded-[2px] cursor-pointer focus:outline-none inline-flex items-center justify-center whitespace-nowrap"
                       >
                         {isBusy ? "Memproses..." : "Sesuaikan harga aman"}
                       </button>
@@ -1080,7 +1080,7 @@ export default function ApprovalPage() {
                             totalLoss: 0,
                           })
                         }
-                        className="border border-[#D5D5D5] bg-white hover:border-[#222222] disabled:opacity-60 text-[#333333] text-[0.76rem] font-medium px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                        className="border border-[#D5D5D5] bg-white hover:border-[#222222] disabled:opacity-60 text-[#333333] text-[0.76rem] font-semibold px-4 h-[38px] rounded-[2px] cursor-pointer focus:outline-none inline-flex items-center justify-center whitespace-nowrap"
                       >
                         Alihkan ke donasi
                       </button>
@@ -1098,7 +1098,7 @@ export default function ApprovalPage() {
                             totalLoss: 0,
                           })
                         }
-                        className="border border-[#D91E26] bg-white hover:bg-[#D91E26] hover:text-white disabled:opacity-60 text-[#D91E26] text-[0.76rem] font-semibold px-4 py-2 rounded-[2px] cursor-pointer focus:outline-none"
+                        className="border border-[#D91E26] bg-white hover:bg-[#D91E26] hover:text-white disabled:opacity-60 text-[#D91E26] text-[0.76rem] font-semibold px-4 h-[38px] rounded-[2px] cursor-pointer focus:outline-none inline-flex items-center justify-center whitespace-nowrap"
                       >
                         Tolak
                       </button>
