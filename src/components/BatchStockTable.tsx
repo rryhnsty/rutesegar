@@ -974,12 +974,12 @@ export function BatchStockTable() {
                             )}
                           </td>
                           <td className="py-2.5 px-3 border-b border-[#EAEAEA] text-center">
-                            <span
-                              className={`inline-block text-[0.65rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${STATUS_BADGE_FLAT[batch.status]}`}
-                            >
-                              {STATUS_LABEL_FLAT[batch.status]}
-                            </span>
-                          </td>
+                              <span
+                                className={`inline-block w-28 text-center whitespace-nowrap text-[0.65rem] font-bold uppercase tracking-[0.04em] px-2 py-0.5 ${STATUS_BADGE_FLAT[batch.status]}`}
+                              >
+                                {STATUS_LABEL_FLAT[batch.status]}
+                              </span>
+                            </td>
                           <td className="py-2.5 px-4 border-b border-[#EAEAEA] text-center whitespace-nowrap">
                             <button
                               type="button"
