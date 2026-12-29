@@ -22,6 +22,49 @@ interface DraftEdit {
   promoCopy: string;
 }
 
+function syncPromoCopyPricing(
+  copy: string,
+  oldPromoPrice: number,
+  newPromoPrice: number,
+  oldDiscountPct: number,
+  newDiscountPct: number,
+  normalPrice: number,
+): string {
+  const oldPriceStr = formatRupiah(oldPromoPrice);
+  const newPriceStr = formatRupiah(newPromoPrice);
+  const normalPriceStr = formatRupiah(normalPrice);
+
+  let updated = copy;
+
+  if (oldPriceStr !== newPriceStr) {
+    if (updated.includes(oldPriceStr)) {
+      updated = updated.replaceAll(oldPriceStr, newPriceStr);
+    } else {
+      let replacedPrice = false;
+      updated = updated.replace(/Rp\s?[\d.]+/g, (match) => {
+        if (replacedPrice) return match;
+        if (match.replace(/\s+/g, "") === normalPriceStr) return match;
+        replacedPrice = true;
+        return newPriceStr;
+      });
+    }
+  }
+
+  if (oldDiscountPct !== newDiscountPct) {
+    const oldPctRegex = new RegExp(`\\b${oldDiscountPct}%`, "g");
+    if (oldPctRegex.test(updated)) {
+      updated = updated.replace(oldPctRegex, `${newDiscountPct}%`);
+    } else {
+      updated = updated.replace(
+        /(diskon|hemat)\s+\d+%/gi,
+        (_match, word: string) => `${word} ${newDiscountPct}%`,
+      );
+    }
+  }
+
+  return updated;
+}
+
 interface ProposalsResponse {
   proposals: ProposalWithDetails[];
   published_proposal_ids?: string[];
@@ -856,13 +899,30 @@ export default function ApprovalPage() {
                             className="absolute inset-0 w-full h-full opacity-0 m-0 cursor-pointer disabled:cursor-not-allowed"
                             onChange={(e) => {
                               const val = Number(e.target.value);
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [proposal.id]: {
-                                  ...draft,
-                                  discountPercent: val,
-                                },
-                              }));
+                              const nextPromoPrice = roundToHundred(
+                                proposal.normal_price_total * (1 - val / 100),
+                              );
+                              setDrafts((prev) => {
+                                const current = prev[proposal.id] ?? draft;
+                                const prevPromoPrice = roundToHundred(
+                                  proposal.normal_price_total *
+                                    (1 - current.discountPercent / 100),
+                                );
+                                return {
+                                  ...prev,
+                                  [proposal.id]: {
+                                    discountPercent: val,
+                                    promoCopy: syncPromoCopyPricing(
+                                      current.promoCopy,
+                                      prevPromoPrice,
+                                      nextPromoPrice,
+                                      current.discountPercent,
+                                      val,
+                                      proposal.normal_price_total,
+                                    ),
+                                  },
+                                };
+                              });
                             }}
                           />
                         </div>
