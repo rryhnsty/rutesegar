@@ -85,25 +85,6 @@ export function SiteHeader() {
 
   return (
     <>
-      {/* Top Info Strip */}
-      <div className="hidden bg-[#222222] text-[#F2F2F2] text-[0.72rem] md:block">
-        <div className="max-w-[1160px] mx-auto px-5 min-h-[34px] py-1 flex flex-wrap items-center justify-between gap-2.5">
-          <div>
-            Hemat stok harian &amp; kurangi makanan terbuang bersama RuteSegar
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/approval" className="text-[#E0E0E0] hover:text-[#E5A93B]">
-              Persetujuan
-            </Link>
-            <Link href="/promo" className="text-[#E0E0E0] hover:text-[#E5A93B]">
-              Promo Hari Ini
-            </Link>
-            <Link href="/audit" className="text-[#E0E0E0] hover:text-[#E5A93B]">
-              Riwayat
-            </Link>
-          </div>
-        </div>
-      </div>
 
       {/* Two-Tier Header */}
       <header
