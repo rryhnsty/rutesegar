@@ -583,8 +583,14 @@ export default function AuditPage() {
                 </div>
               ) : (
                 <div className="bg-white border border-[#E8DCCB] rounded-[2px] overflow-hidden">
-                  <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full border-collapse text-left text-[0.78rem]">
+                  <div className="hidden md:block overflow-x-auto min-h-[480px]">
+                    <table className="w-full min-w-[820px] table-fixed border-collapse text-left text-[0.78rem]">
+                      <colgroup>
+                        <col className="w-[19%]" />
+                        <col className="w-[22%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[44%]" />
+                      </colgroup>
                       <thead>
                         <tr className="bg-wheat text-accent-hover border-b border-border-warm text-[0.7rem] font-semibold uppercase tracking-[0.05em]">
                           <th className="px-4 py-3.5 whitespace-nowrap">Waktu</th>
@@ -601,20 +607,20 @@ export default function AuditPage() {
                           };
                           return (
                             <tr key={log.id} className="hover:bg-[#FAF6F0]">
-                              <td className="px-4 py-3 text-[0.74rem] text-[#666666] whitespace-nowrap tabular-nums">
+                              <td className="px-4 py-3 text-[0.74rem] text-[#666666] whitespace-nowrap tabular-nums align-top">
                                 {formatDateTime(log.decided_at)} WIB
                               </td>
-                              <td className="px-4 py-3 font-semibold text-[#222222] whitespace-nowrap">
+                              <td className="px-4 py-3 font-semibold text-[#222222] break-words align-top">
                                 {ACTION_LABEL[log.tool_name] ?? log.tool_name}
                               </td>
-                              <td className="px-4 py-3 text-center">
+                              <td className="px-4 py-3 text-center align-top">
                                 <span
                                   className={`inline-flex w-28 items-center justify-center whitespace-nowrap rounded-[2px] px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-[0.04em] ${FLAT_BADGE_CLASSES[info.variant]}`}
                                 >
                                   {info.label}
                                 </span>
                               </td>
-                              <td className="px-4 py-3 text-[#333333] leading-relaxed">
+                              <td className="px-4 py-3 text-[#333333] leading-relaxed break-words [overflow-wrap:anywhere] align-top">
                                 {log.summary}
                               </td>
                             </tr>
