@@ -44,7 +44,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-ink/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#222222]/45 p-4"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !disableClose) {
@@ -57,38 +57,39 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-border-warm bg-cream p-5 md:p-6 shadow-xl"
+        className="relative w-full max-w-[460px] max-h-[90vh] overflow-y-auto border border-[#D5D5D5] bg-white p-6"
       >
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={disableClose}
-          aria-label="Tutup"
-          className="absolute top-3 right-3 inline-flex h-10 w-10 items-center justify-center rounded-lg text-lg font-semibold text-ink-muted hover:bg-wheat hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-        >
-          ×
-        </button>
-
-        <div className="pr-10">
-          {eyebrow ? (
-            <p className="text-xs font-semibold uppercase tracking-wider text-accent-hover">
-              {eyebrow}
-            </p>
-          ) : null}
-          <h2 id={titleId} className="mt-1 text-lg font-semibold text-ink">
-            {title}
-          </h2>
-          {description ? (
-            <p id={descriptionId} className="mt-1 text-xs text-ink-muted">
-              {description}
-            </p>
-          ) : null}
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#EAEAEA]">
+          <div className="min-w-0">
+            {eyebrow ? (
+              <p className="text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-[#8E7462] mb-0.5">
+                {eyebrow}
+              </p>
+            ) : null}
+            <h2 id={titleId} className="m-0 text-[1.02rem] font-semibold text-[#222222]">
+              {title}
+            </h2>
+            {description ? (
+              <p id={descriptionId} className="mt-1 text-[0.74rem] text-[#666666]">
+                {description}
+              </p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={disableClose}
+            aria-label="Tutup"
+            className="text-[1.4rem] leading-none text-[#666666] hover:text-[#222222] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 focus:outline-none"
+          >
+            &times;
+          </button>
         </div>
 
         <div className="mt-4">{children}</div>
 
         {footer ? (
-          <div className="mt-5 flex flex-col-reverse gap-2.5 border-t border-border-warm pt-4 sm:flex-row sm:justify-end">
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             {footer}
           </div>
         ) : null}

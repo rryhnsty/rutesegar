@@ -6,7 +6,6 @@ import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import type {
   AuditLogItem,
@@ -191,20 +190,29 @@ export default function AuditPage() {
 
   return (
     <SiteChrome>
+      <section className="w-full bg-[#FFF4E8] border-b border-[#E8DCCB]">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 md:py-7 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="text-[0.78rem] font-medium text-[#8E7462] tracking-[0.03em] mb-1">
+              Transparansi &amp; Laporan
+            </div>
+            <h1 className="m-0 mb-1 text-[1.7rem] font-bold text-[#222222] tracking-[-0.02em]">
+              Riwayat &amp; Laporan
+            </h1>
+            <p className="m-0 text-[0.76rem] text-[#666666] leading-relaxed">
+              Pantau ringkasan penyelamatan stok, perkiraan untung/rugi promo, grafik kondisi, dan jejak keputusan pemilik.
+            </p>
+          </div>
+          <a
+            href={`/api/report/xlsx?period=${period}`}
+            className="shrink-0 self-start sm:self-end inline-flex items-center justify-center bg-[#E5A93B] hover:bg-[#CE9124] text-white text-[0.78rem] font-semibold tracking-[0.03em] px-[22px] py-[11px] rounded-[2px] whitespace-nowrap transition-colors focus:outline-none"
+          >
+            Unduh laporan Excel
+          </a>
+        </div>
+      </section>
+
       <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6 md:py-8 space-y-6">
-        <PageHeader
-          eyebrow="Transparansi & Laporan"
-          title="Riwayat & Laporan"
-          description="Pantau ringkasan penyelamatan stok, perkiraan untung/rugi promo, grafik kondisi, dan jejak keputusan pemilik."
-          actions={
-            <a
-              href={`/api/report/xlsx?period=${period}`}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors bg-accent text-ink hover:bg-accent-hover hover:text-cream"
-            >
-              Unduh laporan Excel
-            </a>
-          }
-        />
 
         {error ? (
           <Card variant="surface" className="border-danger/30 bg-[#FBE3E3]">
